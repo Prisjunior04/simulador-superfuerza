@@ -30,168 +30,18 @@ def solo(p, mascara, nombre, mat):
 PARTES = []
 def agrega(*ps): PARTES.extend(ps)
 
-# ------------------------------------------------------------------ CABEZA
-Z0 = 1.583                       # barbilla
-C0 = np.array([0, -.030, 1.70])  # centro interior desde el que se proyecta
-def adelante(z): return curva(z, [1.55, 1.583, 1.598, 1.625, 1.645, 1.668, 1.690, 1.712, 1.745, 1.79, 1.83], [.060, .094, .1005, .0985, .099, .096, .0925, .0985, .097, .080, .045])
-def ancho(z):    return curva(z, [1.55, 1.583, 1.592, 1.606, 1.630, 1.660, 1.690, 1.725, 1.77, 1.83], [.010, .0215, .030, .0425, .0590, .0695, .0745, .0770, .072, .04])
-def sdf_cabeza(p):
-    x, y, z = np.abs(p[..., 0]), -(p[..., 1] - C0[1]), p[..., 2]
-    e = np.sqrt((x / .0800) ** 2 + ((y + .006) / .100) ** 2 + ((z - 1.722) / .0985) ** 2); craneo = (e - 1) * .088
-    w_, f = ancho(z), adelante(z); yy = np.where(y > 0, y / f, y / .062)
-    n = 2.0 + .45 * smoothstep(1.60, 1.68, z); r = ((x / w_) ** n + np.abs(yy) ** n) ** (1 / n); lado = (r - 1) * np.minimum(w_, .06)
-    base = (Z0 + .036 * smoothstep(.085, .0, y) + .010 * smoothstep(0.01, .05, x) * smoothstep(.1, .05, y)) - z
-    k = .010; cara = np.log(np.exp(np.clip(lado / k, -60, 60)) + np.exp(np.clip(base / k, -60, 60))) * k
-    cara = np.maximum(cara, z - 1.765); k = .016
-    return -np.log(np.exp(-craneo / k) + np.exp(-cara / k)) * k
-def radial(D):
-    lo, hi = np.full(D.shape[:-1], .02), np.full(D.shape[:-1], .20)
-    for _ in range(28):
-        m = (lo + hi) / 2; q = sdf_cabeza(C0 + D * m[..., None]) < 0; lo, hi = np.where(q, m, lo), np.where(q, hi, m)
-    return C0 + D * lo[..., None]
-def rasgos(P):
-    """Desplazamientos de rostro: cuencas, ceño, nariz, labios, pómulos."""
-    x, z = P[..., 0], P[..., 2]; ax = np.abs(x); fr = smoothstep(-.055, -.085, P[..., 1])
-    s = np.zeros_like(x)
-    s -= .0050 * gauss(ax - .034, .020) * gauss(z - 1.6885, .013)
-    s += .0032 * gauss(ax - .030, .026) * gauss(z - 1.7125, .009)
-    s += .0030 * gauss(ax - .050, .016) * gauss(z - 1.664, .014)
-    t = np.clip((1.703 - z) / (1.703 - 1.6545), 0, 1); perfil = np.where(z > 1.6545, .30 * t + .70 * t ** 2.2, np.clip(1 - (1.6545 - z) / .0085, 0, 1))
-    s += .0180 * perfil * np.exp(-(ax / (.0062 + .0042 * t)) ** 2.0) * (z < 1.705)
-    s += .0030 * gauss(ax - .0105, .0048) * gauss(z - 1.6535, .0055)          # aletas
-    s += .0022 * gauss(ax, .018) * (gauss(z - 1.6335, .0040) + 1.1 * gauss(z - 1.6245, .0045)); s -= .0022 * gauss(ax, .02) * gauss(z - 1.6165, .005)
-    s += .0025 * gauss(ax, .016) * gauss(z - 1.598, .010)
-    Q = P.copy(); Q[..., 1] -= s * fr; return Q
-na, ne_ = 60, 50
-t = np.linspace(-1, 1, na, endpoint=False); az = np.pi * (.42 * t + .58 * t ** 3)          # más densidad al frente
-s = np.linspace(-1, 1, ne_); el = np.pi / 2 * (.62 * s + .38 * s ** 3) * .985 - .10 * (1 - s ** 2)
-D = np.stack([np.cos(el)[:, None] * np.sin(az), -np.cos(el)[:, None] * np.cos(az), np.sin(el)[:, None] * np.ones(na)], -1)
-base_cab = radial(D); X = rasgos(base_cab)
-V, F, P = rejilla(X, True, True, True); cab = Pieza("cabeza", V, F, P, rigido(len(V), head=1.), "piel")
-cab = orientar(cab, C0); bc = bvh(cab)
-# normales limpias para el sombreado anime: mezcla con un óvalo suave salvo en la nariz
-N = cab.normales(); E_ = unit((cab.V - np.array([0, -.02, 1.69])) / np.array([.080, .115, .13]) ** 2)
-nar = np.clip(gauss(np.abs(cab.V[:, 0]), .020) * gauss(cab.V[:, 2] - 1.660, .024) * 1.0, 0, .8)[:, None]
-jaw = smoothstep(1.625, 1.600, cab.V[:, 2])[:, None]
-cab.N = unit(N * (.35 + .65 * np.maximum(nar, jaw)) + E_ * (.65 - .65 * np.maximum(nar, jaw))); cab.grosor = .8
-agrega(cab)
-# orejas: concha con reborde
-for sx in (1, -1):
-    a = np.linspace(0, 2 * np.pi, 18, endpoint=False); R = []
-    for r, off in ((1.0, 0.0), (1.12, .010), (.98, .0165), (.80, .0150), (.62, .0085), (.30, .0060)):
-        yo = np.cos(a) * (.0165 + .003 * np.sin(a)) * r; zo = np.sin(a) * .029 * r
-        R.append(np.stack([np.full(18, off) + yo * .32, -.010 + yo + zo * .22, 1.683 + zo], 1))
-    R = np.array(R); R[..., 0] = sx * (R[..., 0] + .0715); V, F, P = rejilla(R, True, False, True)
-    o = Pieza("oreja", V, F, P, rigido(len(V), head=1.), "piel", .6)
-    if sx > 0: o.F = [f[::-1] for f in o.F]
-    n = o.normales()
-    if (n[:, 0] * sx).mean() < 0: o.F = [f[::-1] for f in o.F]
-    agrega(o)
-
-# calcomanías de rostro: ojos, cejas, boca (planos que siguen la superficie)
-def calcomania(nombre, x0, x1, z0, z1, nx, nz, sep, uv):
-    R = np.zeros((nz, nx, 3)); suaves = Pieza("t", base_cab.reshape(-1, 3), rejilla(base_cab, True)[1]); b = bc
-    for i, z in enumerate(np.linspace(z1, z0, nz)):
-        for j, x in enumerate(np.linspace(x0, x1, nx)):
-            h = rayo(b, (x, -.4, z), (0, 1, 0)); R[i, j] = (x, h[1] - sep if h is not None else -.05, z)
-    V, F, _ = rejilla(R); u, v = np.meshgrid(np.linspace(uv[0], uv[2], nx), np.linspace(uv[1], uv[3], nz))
-    p = Pieza(nombre, V, F, np.stack([u.ravel(), v.ravel()], 1), rigido(len(V), head=1.), "rostro")
-    if p.normales()[:, 1].mean() > 0: p.F = [f[::-1] for f in p.F]
-    return p
-for sx in (1, -1):
-    uv = (0, 0, 1, 1) if sx > 0 else (1, 0, 0, 1)       # el ojo derecho refleja la textura
-    a, b_ = (.0095, .0640) if sx > 0 else (-.0640, -.0095)
-    agrega(calcomania("ojo", a, b_, 1.6690, 1.7075, 11, 7, .0011, uv if sx > 0 else (1, 0, 0, 1)))
-    a, b_ = (.0060, .0660) if sx > 0 else (-.0660, -.0060)
-    agrega(calcomania("ceja", a, b_, 1.6980, 1.7300, 10, 5, .0024, uv))
-agrega(calcomania("boca", -.026, .026, 1.6120, 1.6440, 10, 6, .0010, (0, 0, 1, 1)))
-
-# ------------------------------------------------------------------ PELO
-CP = np.array([0, -.026, 1.722])
-def cuero(az, el):
-    """Punto del cuero cabelludo. az: 0 = frente, + = izquierda del héroe; grados."""
-    a, e = np.radians(az), np.radians(el); D = np.array([np.cos(e) * np.sin(a), -np.cos(e) * np.cos(a), np.sin(e)])
-    lo, hi = .02, .2
-    for _ in range(24):
-        m = (lo + hi) / 2; lo, hi = (m, hi) if sdf_cabeza((C0 + D * m)[None])[0] < 0 else (lo, m)
-    return C0 + D * lo, unit((D * lo + C0 - CP) / np.array([.08, .1, .098]) ** 2)
-def mechon(puntos, ancho_, grosor_, n=9, perfil=None, nombre="pelo", tono=.5, ref=None, W=None, cresta=.55, punta=1.0):
-    """Mechón de sección de hoja con cresta, afilado en la punta."""
-    C = np.asarray(puntos, float); k = len(C); t = np.linspace(0, 1, n)
-    from scipy.interpolate import CubicSpline
-    L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]); C = CubicSpline(L / L[-1], C)(t)
-    T = unit(np.gradient(C, axis=0)); R = unit(C - CP) if ref is None else np.broadcast_to(ref, C.shape)
-    S = unit(np.cross(T, R)); N_ = np.cross(S, T)
-    pw = (np.interp(t, [0, .12, .4, .75, 1], [.62, .85, 1, .66, .0]) if perfil is None else np.interp(t, *perfil))
-    pw = np.maximum(pw, .012); sec = np.array([(-1, 0), (-.55, .62), (0, 1), (.55, .62), (1, 0), (.45, -.45), (-.45, -.45)])
-    X = C[:, None] + ancho_ * pw[:, None, None] * sec[None, :, 0, None] * S[:, None] + grosor_ * (pw ** .8)[:, None, None] * sec[None, :, 1, None] * N_[:, None]
-    V, F, P = rejilla(X, True, False, False); P = np.stack([np.full(len(V), tono), np.repeat(t, 7)], 1)
-    p = Pieza(nombre, V, F, P, rigido(len(V), head=1.) if W is None else W(t.repeat(7)), "pelo", .9)
-    if (p.normales() * np.repeat(N_, 7, 0) * np.tile(sec[:, 1], n)[:, None]).sum() < 0: p.F = [f[::-1] for f in p.F]
-    n_ = p.normales(); p.N = unit(n_ * .62 + unit(p.V - CP) * .38); return p
-def guia(az, el, *pasos, hundir=.010):
-    """Raíz en el cuero cabelludo + desplazamientos (dx,dy,dz) en cm acumulados."""
-    r, n = cuero(az, el); C = [r - n * hundir]; q = r.copy()
-    for p in pasos: q = q + np.array(p) / 100; C.append(q)
-    return C
-# casquete
-el_, az_ = np.linspace(8, 89, 12), np.linspace(-180, 180, 30, endpoint=False); R = []
-for e in el_:
-    fila = []
-    for a in az_:
-        # línea del pelo: más alta en la frente, baja en la nuca
-        fr = .5 + .5 * np.cos(np.radians(a)); e0 = 34 * fr ** 1.6 + (-16) * (1 - fr) + 10 * gauss(abs(a) - 62, 22) - 4 * gauss(abs(a) - 100, 14)
-        p_, n_ = cuero(a, e0 + (89 - e0) * (e - 8) / 81); fila.append(p_ + n_ * (.0015 + .0085 * smoothstep(8, 24, e) + .014 * smoothstep(30, 60, e) * (.5 + .5 * np.cos(np.radians(a + 10)))))
-    R.append(fila)
-V, F, P = rejilla(np.array(R), True, False, True); P[:, 0] = .12; P[:, 1] = .25
-cq = orientar(Pieza("pelo", V, F, P, rigido(len(V), head=1.), "pelo", .6), CP); cq.N = unit(cq.V - CP); agrega(cq)
-# 1) proa: gran masa asimétrica que nace a la derecha, sube y cae hacia la izquierda
-for a, e, c, an, gr, to in [
-    (-30, 45, [(-.8, -2.2, 2.6), (1.8, -2.6, 2.0), (4.2, -1.5, .2), (4.3, .2, -2.6), (1.6, .8, -2.2)], .0235, .0150, .55),
-    (-12, 43, [(.6, -2.5, 1.7), (2.9, -1.9, .4), (3.3, -.5, -2.0), (1.6, .3, -2.9)], .0205, .0140, .50),
-    (  8, 41, [(1.2, -2.2, 1.0), (2.7, -1.0, -.9), (1.8, .1, -2.8), (.6, .6, -2.3)], .0180, .0120, .58),
-    ( 28, 39, [(1.5, -1.4, .6), (1.9, -.1, -1.9), (.8, .6, -3.2), (.0, .7, -2.4)], .0170, .0110, .50),
-    (-38, 56, [(-1.0, -1.0, 2.8), (2.2, -1.2, 2.2), (4.8, .2, .6), (4.4, 1.6, -1.6), (1.6, 1.4, -2.2)], .0270, .0170, .60),
-    (-18, 60, [(.6, -.6, 2.4), (3.4, -.2, 1.0), (4.4, 1.2, -.9), (2.4, 1.9, -2.6)], .0260, .0160, .52),
-    ( 12, 58, [(1.6, -.6, 1.7), (3.2, .5, -.2), (2.4, 1.9, -2.4), (.6, 1.6, -2.4)], .0230, .0140, .47),
-    (-52, 50, [(-1.4, -.9, 2.0), (-.6, 1.0, 2.2), (.8, 3.4, 1.0), (.6, 3.6, -1.0)], .0220, .0140, .62),
-    (-30, 72, [(-.2, .4, 2.3), (2.0, 2.4, 1.2), (2.4, 3.2, -.6), (1.0, 2.8, -1.8)], .0270, .0150, .56),
-    ( 10, 74, [(1.0, .8, 1.8), (2.0, 2.6, .2), (1.4, 3.0, -1.4), (.2, 2.4, -2.0)], .0250, .0140, .50),
-]: agrega(mechon(guia(a, e, *c), an, gr, 10, tono=to))
-# mecha cobriza, seña de identidad
-agrega(mechon(guia(-24, 48, (-.4, -2.7, 3.0), (2.4, -2.7, 1.5), (3.9, -1.2, -.9), (3.4, .2, -3.0), (.9, .6, -1.8)), .0085, .0175, 10, tono=1.5))
-# flequillo corto a la derecha de la frente
-for a, e, c, an, to in [(-40, 36, [(-.9, -1.2, .4), (-.9, -.1, -1.9), (-.2, .4, -1.9)], .0125, .42), (-24, 37, [(-.5, -1.7, .5), (-.9, -.7, -1.8), (-.7, .1, -1.5)], .0110, .48),
-                        (-60, 34, [(-.9, -.7, 0), (-.6, .5, -2.2), (.0, .7, -2.4)], .0130, .40), (48, 36, [(1.1, -.8, -.2), (.7, .4, -2.4), (.0, .6, -2.8)], .0135, .44)]:
-    agrega(mechon(guia(a, e, *c), an, .0075, 7, tono=to))
-# 2) todo lo demás se peina hacia atrás, pegado al cráneo, hasta el nudo de la coleta
-NUDO = (180, 8)
-def peinado(a0, e0, sube, an, gr, to, corta=1.0, suelta=None):
-    C = []; s_ = 1 if a0 >= 0 else -1; m = 6
-    for i, t_ in enumerate(np.linspace(0, corta, m)):
-        k = t_ ** 1.0; a = a0 + (s_ * 180 - a0) * k; e = e0 + (NUDO[1] - e0) * k + 16 * np.sin(np.pi * k) * (1 if e0 < 35 else .3)
-        q, n_ = cuero(a, e); C.append(q + n_ * (sube * np.sin(np.pi * (.12 + .80 * k)) + .003 - (.010 if i == 0 else 0)))
-    if suelta is not None: C.append(C[-1] + np.array(suelta) / 100)
-    agrega(mechon(C, an, gr, 10, tono=to, perfil=([0, .15, .5, .85, 1], [.55, .85, 1, .62, .10] if suelta is None else [.55, .85, 1, .6, 0])))
-for sx in (1, -1):
-    for a, e, sb, an, to in [(64, 30, .013, .0150, .42), (62, 44, .018, .0190, .50), (66, 60, .021, .0220, .57), (84, 22, .010, .0140, .38), (92, 36, .016, .0185, .47), (100, 54, .019, .0210, .54), (126, 74, .018, .0220, .50)]:
-        peinado(sx * a, e, sb * (1.1 if sx > 0 else .9), an, .0125, to + rng.uniform(-.04, .04))
-    for a, e, to in [(118, 6, .40), (134, -6, .45), (150, -14, .42)]: peinado(sx * a, e, .010, .0150, .0095, to)
-peinado(180, 80, .020, .0230, .0140, .52)
-# 4) coleta corta con huesos propios
-b0 = cuero(180, 6)[0]; pts = [b0 + np.array(o) / 100 for o in [(0, -1.2, .3), (0, 1.6, .5), (0, 3.6, -1.0), (0, 5.4, -4.6), (0, 5.2, -9.2), (0, 6.4, -13.8)]]
+# ------------------------------------------------------------------ CABEZA Y PELO (cabeza.py)
+import cabeza as CZ
+b0 = CZ.cuero(180, 10)[0]; pts = [b0 + np.array(o) / 100 for o in [(0, -1.2, .3), (0, 2.6, .7), (0, 4.6, -.7), (0, 6.6, -4.4), (0, 6.2, -9.2), (0, 7.6, -13.8)]]
 EXTRA["coleta_1"] = ("head", pts[1], pts[3]); EXTRA["coleta_2"] = ("coleta_1", pts[3], pts[5])
-EXTRA["faja_a1"] = EXTRA["faja_a2"] = EXTRA["faja_a3"] = EXTRA["faja_b1"] = EXTRA["faja_b2"] = EXTRA["faja_b3"] = None
+for n in ("faja_a1", "faja_a2", "faja_a3", "faja_b1", "faja_b2", "faja_b3"): EXTRA[n] = None
 for n in EXTRA: H.append(n)
 cuerpo.W = np.concatenate([cuerpo.W, np.zeros((len(cuerpo.W), len(EXTRA)))], 1)
-for p in PARTES:
-    if p.W.shape[1] < len(H): p.W = np.concatenate([p.W, np.zeros((len(p.W), len(H) - p.W.shape[1]))], 1)
+def w_cabeza(t): return rigido(t if np.isscalar(t) else len(t), head=1.)
 def w_coleta(t):
     W = np.zeros((len(t), len(H))); a = smoothstep(.12, .35, t); b = smoothstep(.45, .72, t)
     W[:, ix("head")] = 1 - a; W[:, ix("coleta_1")] = a * (1 - b); W[:, ix("coleta_2")] = a * b; return W
-for dx, an, to, lz in [(0, .0230, .5, 1.05), (1.0, .0180, .58, .84), (-1.0, .0180, .44, .94), (.3, .0150, .62, 1.18)]:
-    q = [p + np.array([dx * .012 * k / 3, .004 * abs(dx) * k / 3, (1 - lz) * .02 * k]) for k, p in enumerate(pts)]
-    agrega(mechon(q, an, .0150, 11, ref=(0, 1, .25), W=w_coleta, tono=to, perfil=([0, .15, .3, .55, .8, 1], [.55, .5, .7, 1, .62, 0])))
+agrega(*CZ.rostro(w_cabeza), *CZ.pelo(w_cabeza, w_coleta, pts))
 a = np.linspace(0, 2 * np.pi, 14, endpoint=False); c = pts[1]
 for k in range(3):
     V, F, P = tubo(np.stack([c[0] + .0135 * np.cos(a), np.full(14, c[1] + .0045 * k - .003), c[2] - .002 * k + .0135 * np.sin(a)], 1), .0040, 6, True, (0, 1, 0))
@@ -206,27 +56,60 @@ def campo_hombro(V):
     for sx, l in ((1, "l"), (-1, "r")):
         a = hb(f"upperarm_{l}"); n = unit(np.array([sx * .93, 0, -.12])); s = np.where(V[:, 0] * sx > 0, (V - a) @ n + .012, s)
     return s
+def sisa(V): return campo_hombro(V) - .2 * smoothstep(1.30, 1.25, V[:, 2]) * (np.abs(V[:, 0]) < .225)      # en la ropa el corte termina bajo la axila
 piel = cortar(solo(cuerpo, (brazos > .02) | (cu[:, 2] > 1.30), "piel", "piel"), -(campo_hombro(cuerpo.V[(lambda m: np.unique([i for f in cuerpo.F if all(m[j] for j in f) for i in f]))((brazos > .02) | (cu[:, 2] > 1.30))]) + .03))
 mano_r = suma(piel.W, "hand_r", "thumb_01_r", "index_01_r", "middle_01_r", "ring_01_r", "pinky_01_r")
 piel = cortar(piel, np.where((piel.V[:, 2] < 1.36) & (np.abs(piel.V[:, 0]) < .20), 1, -1))
-agrega(piel)
+GUANTES = {}; piel0 = piel.copia("piel0")
+def dedo_t(V, l):
+    """Distancia (m) más allá del borde del guante a lo largo del dedo más cercano; <0 = cubierto."""
+    m = np.full(len(V), 9.); r = np.zeros(len(V))
+    for f in ("index", "middle", "ring", "pinky", "thumb"):
+        k = "02" if f == "thumb" else "01"; a, b = hb(f"{f}_{k}_{l}"), hc(f"{f}_{k}_{l}"); fin = hc(f"{f}_03_{l}"); L = np.linalg.norm(b - a); ej = unit(b - a)
+        q = np.clip(((V - a) @ unit(fin - a)) / np.linalg.norm(fin - a), 0, 1)[:, None]; d_ = np.linalg.norm(V - (a + q * (fin - a)), axis=1); s_ = (V - a) @ ej - L * (.30 if f == "thumb" else .74); k = d_ < m; m[k] = d_[k]; r[k] = s_[k]
+    return r
+def eje_mano(V, l): a, b = hb(f"hand_{l}"), hb(f"middle_01_{l}"); return (V - a) @ unit(b - a)
+for sx, l in ((1, "l"), (-1, "r")):
+    man = solo(piel, (suma(piel.W, *[f"{q}_{l}" for q in ("hand", *[f"{f}_0{k}" for f in ("thumb", "index", "middle", "ring", "pinky") for k in (1, 2, 3)])]) > .02) & (piel.V[:, 0] * sx > .3), "guante_mano", "guante")
+    man = cortar(man, -.012 - eje_mano(man.V, l)); man = cortar(man, dedo_t(man.V, l)); suavizar_borde(man, 4); N = man.normales(); man.V += N * .0030; GUANTES[l] = man.copia("g"); agrega(grueso(man, .0042))
+    # protector de nudillos acolchado, cosido al guante
+    K = np.array([hb(f"{f}_01_{l}") for f in ("index", "middle", "ring", "pinky")]); pal = unit(np.cross(K[0] - hb(f"hand_{l}"), K[3] - hb(f"hand_{l}"))) * sx; dor = -pal; av = unit(K[1] - hb(f"hand_{l}")); bm = bvh(man); u_ = np.linspace(-.32, 3.32, 21); X = []
+    for v_ in np.linspace(0, 1, 7):
+        fila = []
+        for uu in u_:
+            i = int(np.clip(np.floor(uu), 0, 2)); k = K[i] + (K[i + 1] - K[i]) * (uu - i); o_ = k + av * (-.0165 + .0225 * v_); h = rayo(bm, o_ + dor * .05, -dor, .09); h = h if h is not None else o_ + dor * .009
+            alto = (.0008 + .0052 * np.sin(np.pi * v_) ** .6 * (.45 + .55 * np.abs(np.cos(np.pi * uu)) ** .7) * smoothstep(-.34, -.10, uu) * smoothstep(3.34, 3.10, uu)); fila.append(h + dor * alto)
+        X.append(fila)
+    V, F, P = rejilla(np.array(X)); p = Pieza("nudillera", V, F, P, rigido(len(V), **{f"hand_{l}": 1.}), "cobre" if l == "r" else "coral", .7)
+    if (p.normales() @ dor).mean() < 0: p.F = [f[::-1] for f in p.F]
+    agrega(grueso(p, .0035))
+    # ribetes del guante en cada dedo
+    for lz, c_ in bordes(man.F):
+        if len(lz) < 7: continue
+        C = remuestrear(man.V[lz], .0052, c_); C = C + 0; ctr = C.mean(0); V, F, P = tubo(C, .0015, 4, c_, unit(C - ctr)); p = Pieza("ribete", V, F, P, pesos_cercanos(V, 4), "coral" if (eje_mano(ctr[None], l)[0] > .03) else "cuero", .5); cc_ = np.repeat(np.r_[C, C[:1]] if c_ else C, 4, 0)
+        n_ = min(len(cc_), len(p.V))
+        if (p.normales()[:n_] * (p.V[:n_] - cc_[:n_])).sum() < 0: p.F = [f[::-1] for f in p.F]
+        agrega(p)
+tapada = np.zeros(len(piel.V), bool)      # la piel que queda bajo el guante no se dibuja
+for sx, l in ((1, "l"), (-1, "r")): tapada |= (piel.V[:, 0] * sx > .3) & (eje_mano(piel.V, l) > .002) & (dedo_t(piel.V, l) < -.010) & (np.linalg.norm(piel.V - hb(f"hand_{l}"), axis=1) < .22)
+piel.F = [f for f in piel.F if not all(tapada[i] for i in f)]; piel = compacta(piel); agrega(piel)
 hs = np.linspace(0, 1, 9); th = np.linspace(0, 2 * np.pi, 26, endpoint=False); R = []
 for h in hs:       # cuello propio: columna inclinada con los esternocleidomastoideos marcados
-    z = 1.500 + .150 * h; cy = -.004 - .028 * h; r = np.interp(h, [0, .2, .45, 1], [.066, .066, .0640, .0610])
+    z = 1.500 + .150 * h; cy = -.004 - .028 * h; r = np.interp(h, [0, .2, .45, 1], [.066, .0630, .0585, .0570])
     m = 1 + .050 * (gauss(np.abs(np.angle(np.exp(1j * (th - np.pi * (1 - .16 - .16 * h))))), .22) + gauss(np.abs(np.angle(np.exp(1j * (th + np.pi * (1 - .16 - .16 * h))))), .22)) + .035 * gauss(np.angle(np.exp(1j * (th - np.pi))), .16) * gauss(h - .5, .2)
-    R.append(np.stack([r * m * np.sin(th), cy + r * m * np.cos(th) * 1.0, np.full(26, z)], 1))
+    R.append(np.stack([r * m * np.sin(th), cy + r * m * np.cos(th) * .96, np.full(26, z)], 1))
 V, F, P = rejilla(np.array(R), True); W = np.zeros((len(V), len(H))); k = smoothstep(.1, .55, P[:, 1]); k2 = smoothstep(.6, 1, P[:, 1])
 W[:, ix("spine_03")] = 1 - k; W[:, ix("neck_01")] = k * (1 - .6 * k2); W[:, ix("head")] = k * .6 * k2
 agrega(orientar(Pieza("cuello", V, F, P, W, "piel"), np.array([0, 0, 1.55])))
 
 # ------------------------------------------------------------------ TORSO: camiseta + chaqueta corta
-tor = solo(cuerpo, (cu[:, 2] > .98) & (cu[:, 2] < 1.60) & (suma(cuerpo.W, "lowerarm", "hand") < .02), "camiseta", "camiseta")
-cam = tor.copia("camiseta"); N = cam.normales(); cam.V += N * .004; cam = cortar(cam, cam.V[:, 2] - 1.535 - .10 * cam.V[:, 1]); cam = cortar(cam, campo_hombro(cam.V) + .035); cam = cortar(cam, 1.0 - cam.V[:, 2])
+tor = solo(cuerpo, (cu[:, 2] > .98) & (cu[:, 2] < 1.60) & ((suma(cuerpo.W, "lowerarm", "hand") < .02) | ((np.abs(cu[:, 0]) < .22) & (cu[:, 2] < 1.24))), "camiseta", "camiseta")
+cam = tor.copia("camiseta"); N = cam.normales(); cam.V += N * .004; cam = cortar(cam, cam.V[:, 2] - 1.535 - .10 * cam.V[:, 1]); cam = cortar(cam, sisa(cam.V) + .035); cam = cortar(cam, 1.0 - cam.V[:, 2])
 suavizar(cam, 3, .4); agrega(cam)
 ch = subdividir(tor.copia("chaqueta", mat="chaqueta"))
 suavizar(ch, 14, .5); N = ch.normales(); z = ch.V[:, 2]; y = ch.V[:, 1]
 ch.V += N * (.017 + .012 * smoothstep(1.32, 1.17, z))[:, None]
-ch = cortar(ch, campo_hombro(ch.V)); ch = cortar(ch, ch.V[:, 2] - 1.548 - .12 * ch.V[:, 1])
+ch = cortar(ch, sisa(ch.V)); ch = cortar(ch, ch.V[:, 2] - 1.548 - .12 * ch.V[:, 1])
 z, x, y = ch.V[:, 2], ch.V[:, 0], ch.V[:, 1]
 ch = cortar(ch, (1.165 + .035 * smoothstep(.05, -.12, y) + .05 * np.abs(x) * (y < 0)) - z)
 z, x, y = ch.V[:, 2], ch.V[:, 0], ch.V[:, 1]
@@ -276,7 +159,7 @@ def eje_pierna(V):
     s = np.where(V[:, 0] >= 0, 1, -1); z = V[:, 2]
     h, k, t = hb("thigh_l"), hb("calf_l"), hc("calf_l"); c = np.stack([np.interp(z, [t[2], k[2], h[2]], [t[i], k[i], h[i]]) for i in (0, 1)], 1); c[:, 0] *= s; return c
 suavizar(pan, 10, .5, borde_fijo=False); z = pan.V[:, 2]; c = eje_pierna(pan.V); dxy = pan.V[:, :2] - c; mez = smoothstep(.98, .82, z)
-esc = np.interp(z, [.322, .340, .375, .43, .54, .66, .80, .95, 1.05], [1.0, 1.06, 1.52, 1.68, 1.60, 1.42, 1.24, 1.08, 1.05])[:, None]
+esc = np.interp(z, [.322, .340, .375, .43, .54, .66, .80, .95, 1.05], [.96, 1.0, 1.36, 1.62, 1.60, 1.42, 1.24, 1.08, 1.05])[:, None]
 nueva = c + dxy * esc; sg = np.sign(pan.V[:, 0]); nueva[:, 0] = np.where((mez > .2) & (nueva[:, 0] * sg < .006), .006 * sg, nueva[:, 0]); pan.V[:, :2] = nueva
 N = pan.normales(); pan.V += N * .008; pan = subdividir(pan)
 def tela(p, fijo, expande, cuadros=45, colision=None, presion=0, nombre="tela"):
@@ -298,11 +181,15 @@ def tela(p, fijo, expande, cuadros=45, colision=None, presion=0, nombre="tela"):
     e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); V = np.array([v.co[:] for v in e.data.vertices]); return V
 z = pan.V[:, 2]; fijo = np.maximum(smoothstep(.985, 1.005, z), smoothstep(.350, .338, z)); piernas = solo(cuerpo, (cu[:, 2] < 1.12) & (suma(cuerpo.W, "lowerarm", "hand", "upperarm", "index", "middle", "ring", "pinky", "thumb") < .01), "c", "x")
 ant = pan.V.copy(); pan.V = tela(pan, fijo, .17, 55, piernas, .6); print("tela: desplazamiento medio", np.abs(pan.V - ant).mean(), "max", np.abs(pan.V - ant).max())
-suavizar(pan, 1, .3); pan.W = pesos_cercanos(pan.V, 8)
+suavizar(pan, 1, .3); suavizar(pan, 60, .5, 1 - np.clip(1.5 * gauss(np.abs(pan.V[:, 0]), .060), 0, 1) * smoothstep(.66, .74, pan.V[:, 2]) * smoothstep(.95, .88, pan.V[:, 2]))      # entrepierna sin bolsas
+c = eje_pierna(pan.V); dxy = pan.V[:, :2] - c; rad = np.linalg.norm(dxy, axis=1); tope = np.interp(pan.V[:, 2], [.30, .335, .375, .43, .50, .56], [.078, .090, .104, .116, .135, .5])
+pan.V[:, :2] = c + dxy * np.minimum(1, tope / np.maximum(rad, 1e-6))[:, None]; pan.W = pesos_cercanos(pan.V, 8)      # el bajo entra en la vuelta de la bota
 sg = pan.V[:, 0] > 0            # que ninguna pierna robe pesos de la otra
 for h in ("thigh", "calf", "foot", "ball"):
     a, b = ix(h + "_l"), ix(h + "_r"); f = smoothstep(.93, .80, pan.V[:, 2]); tot = pan.W[:, a] + pan.W[:, b]; an_ = np.interp(pan.V[:, 2], [.66, .76], [.004, .050]); q = smoothstep(-an_, an_, pan.V[:, 0]); pan.W[:, a] = tot * q; pan.W[:, b] = tot * (1 - q)
 agrega(pan)
+rod = pan.copia("rodillera"); suavizar(rod, 3, .5); x, y, z = rod.V.T; dx = np.abs(x) - np.interp(z, [.075, .543, .974], [.209, .151, .113]); rx, rz = np.abs(dx) / .062, np.abs(z - .555) / .098
+rod = cortar(rod, np.where(y < -.02, np.maximum(np.maximum(rx, rz), (rx + rz) * .68) - 1, 1)); suavizar_borde(rod, 5); rod.V += rod.normales() * .0052; agrega(grueso(rod, .007))
 
 # ------------------------------------------------------------------ FAJA DE CARGADOR
 cintura = bvh(pan); R = []; na_ = 60; ang = np.linspace(0, 2 * np.pi, na_, endpoint=False)
@@ -356,7 +243,7 @@ for sx, l in ((1, "l"), (-1, "r")):
         R.append(np.stack([c[0] + r * np.sin(ang), c[1] + r * np.cos(ang), np.full(na_, z) + .012 * np.cos(ang + np.pi) * (q > .8)], 1))
     V, F, P = rejilla(np.array(R), True); agrega(orientar(Pieza("cana", V, F, P, WB(V), "bota"), np.array([t[0], t[1], .2])))
     # vuelta de cuero superior
-    sup = np.array(R[-3]); cen = sup.mean(0); X = np.array([cen + (sup - cen) * e + (0, 0, zz) for e, zz in ((1.02, -.036), (1.12, -.034), (1.17, -.004), (1.17, .024), (1.10, .032), (.90, .020))])
+    sup = np.array(R[-3]); cen = sup.mean(0); X = np.array([cen + (sup - cen) * e + (0, 0, zz) for e, zz in ((1.02, -.038), (1.20, -.036), (1.26, -.004), (1.27, .026), (1.20, .035), (.90, .020))])
     V, F, P = rejilla(X, True); agrega(orientar(Pieza("vuelta", V, F, P, WB(V), "crema"), cen))
     # empeine + puntera
     x0 = t[0] + sx * .004; ys = 1.08 * np.array([.056, .049, .027, -.005, -.04, -.08, -.12, -.16, -.20, -.232, -.250, -.257]) + t[1] + .012; u = np.linspace(0, 1, len(ys))
@@ -371,21 +258,28 @@ for sx, l in ((1, "l"), (-1, "r")):
     izq = [(x0 + sx * .006 * smoothstep(t[1], t[1] - .2, y) + a_, y) for a_, y in con]; der = [(x0 + sx * .006 * smoothstep(t[1], t[1] - .2, y) - a_, y) for a_, y in con]; con = np.array(izq + der[::-1]); con[[0, -1], 1] += .006; con[[11, 12], 1] -= .008
     con = remuestrear(np.c_[con, np.zeros(len(con))], .016, True)[:, :2]; cc = con.mean(0); X = []
     for e_, z in ((.97, .0005), (1.0, .004), (1.0, .030), (.985, .037), (.90, .039)): X.append(np.c_[cc + (con - cc) * e_, np.full(len(con), z)])
-    X = np.array(X); arco = gauss(con[:, 1] - (t[1] - .055), .022); X[:2, :, 2] += .010 * arco
+    X = np.array(X); taco = np.where((np.arange(len(con)) // 2) % 2, .955, 1.0); X[:2, :, :2] = cc + (X[:2, :, :2] - cc) * taco[None, :, None]; arco = gauss(con[:, 1] - (t[1] - .055), .022); X[:2, :, 2] += .010 * arco
     V, F, P = rejilla(X, True, True, False); agrega(orientar(Pieza("suela", V, F, P, WB(V), "suela"), np.array([*cc, .016])))
-    # correas con hebilla
-    for yy, zz, inc in ((-.035, .118, .5), (.0, .175, .12)):
-        C = []
-        for a in np.linspace(-np.pi * .98, np.pi * .98, 26):
-            d_ = np.array([np.sin(a), -np.cos(a), 0]); o = np.array([x0, t[1], zz + inc * .05 * (-np.cos(a) * 1.0)]);
-            h = rayo(bvh(PARTES[-4]), o + d_ * .3, -d_) if len(C) == -1 else None; C.append((a, d_, o))
-        bb = BVHTree.FromPolygons([Vector(v) for v in np.concatenate([PARTES[i].V for i in (-4 if yy == -.035 else -5, -2 if yy == -.035 else -3)])],
-            PARTES[-4 if yy == -.035 else -5].F + [tuple(i + len(PARTES[-4 if yy == -.035 else -5].V) for i in f) for f in PARTES[-2 if yy == -.035 else -3].F])
-        C = [(lambda h: h if h is not None else o + d_ * .05)(rayo(bb, o + d_ * .3, -d_)) + d_ * .003 for a, d_, o in C]; C = np.array(C); C = remuestrear(C, .014, False)
-        for _ in range(2): C[1:-1] = (C[:-2] + 2 * C[1:-1] + C[2:]) / 4
-        V, F, P = tubo(C, .0125, 6, False, unit(C * [1, 1, 0] - np.array([x0, t[1], 0]) ), .32); p = Pieza("correa", V, F, P, WB(V), "cuero", .7); cc_ = np.repeat(C, 6, 0)
-        if (p.normales()[:len(cc_)] * (p.V[:len(cc_)] - cc_)).sum() < 0: p.F = [f[::-1] for f in p.F]
+    # puntera de metal, lengüeta, cordones cruzados con ojales y correa del tobillo con hebilla
+    cana, emp = PARTES[-4], PARTES[-2]; pun = emp.copia("puntera", mat="cobre"); pun = cortar(pun, .705 - pun.P[:, 1]); suavizar_borde(pun, 3); pun.V += pun.normales() * .0032; agrega(grueso(pun, .005))
+    bb = BVHTree.FromPolygons([Vector(v) for v in np.concatenate([cana.V, emp.V])], cana.F + [tuple(i + len(cana.V) for i in f) for f in emp.F])
+    def toca(a, z, alto, inc=0.):
+        d_ = np.array([np.sin(a), -np.cos(a), 0]); q = np.interp(z, [t[2], k[2]], [0, 1]) * (k - t) + t; o = np.array([q[0], q[1], z + inc * -np.cos(a)]); h = rayo(bb, o + d_ * .3, -d_); return (h if h is not None else o + d_ * .06) + d_ * alto
+    def pon(C, r_, m, nombre, mat, cerr=False, aplasta=1., g_=.5):
+        C = np.array(C); o_ = np.array([t[0], t[1], 0]); V, F, P = tubo(C, r_, m, cerr, unit(C * (1, 1, 0) - o_), aplasta); p = Pieza(nombre, V, F, P, WB(V), mat, g_); cc_ = np.repeat(np.r_[C, C[:1]] if cerr else C, m, 0); n_ = min(len(cc_), len(p.V))
+        if (p.normales()[:n_] * (p.V[:n_] - cc_[:n_])).sum() < 0: p.F = [f[::-1] for f in p.F]
         agrega(p)
+    zs = np.linspace(.158, .272, 5); A_ = .50
+    X = np.array([[toca(a, z, .0022 + .0010 * np.cos(a / A_ * 1.5)) for a in np.linspace(-A_ * .92, A_ * .92, 7)] for z in np.linspace(.146, .292, 9)]); V, F, P = rejilla(X); leng = Pieza("lengueta", V, F, P, WB(V), "lengueta", .4)
+    if (leng.normales()[:, 1]).mean() > 0: leng.F = [f[::-1] for f in leng.F]
+    agrega(grueso(leng, .003))
+    for i in range(5):
+        for s_ in (1, -1):
+            if i < 4: pon([toca(s_ * A_ * (1 - 2 * q), zs[i] + (zs[i + 1] - zs[i]) * q, .0048 + .0022 * (s_ > 0) * np.sin(np.pi * q)) for q in np.linspace(0, 1, 7)], .0024, 5, "cordones", "crema")
+            c_ = toca(s_ * A_, zs[i], .0030); n_ = unit(c_ * (1, 1, 0) - np.array([t[0], t[1], 0])); l_ = np.cross((0, 0, 1), n_); g = np.linspace(0, 2 * np.pi, 8, endpoint=False)
+            V, F, P = rejilla(np.array([c_ + (np.cos(g) * r_)[:, None] * l_ + (np.sin(g) * r_)[:, None] * np.array([0, 0, 1.]) + n_ * h_ for r_, h_ in ((.0058, -.002), (.0052, .0018), (.0028, .0020))]), True, False, True); agrega(orientar(Pieza("ojal", V, F, P, WB(V), "cobre", .5), c_ - n_ * .02))
+    pon([toca(a, .122, .0030, .012) for a in np.linspace(-np.pi, np.pi, 30, endpoint=False)], .0125, 6, "correa", "cuero", True, .34, .7)
+    a0 = sx * 1.05; B_ = np.array([[toca(a0 + da, .122 + dz_, .0085, .012) for da, dz_ in ((-.17, -.0155), (.17, -.0155), (.17, .0155), (-.17, .0155))]])[0]; pon(remuestrear(B_, .009, True), .0030, 5, "hebilla", "cobre", True)
 
 # ------------------------------------------------------------------ BRAZO DERECHO: vendaje, aro y hombrera
 bp = bvh(cuerpo)
@@ -430,11 +324,14 @@ PIV = np.array([0, -.035, 1.595])
 for p in PARTES:
     if p.W.shape[1] < len(H): p.W = np.concatenate([p.W, np.zeros((len(p.W), len(H) - p.W.shape[1]))], 1)
     top = np.sort(p.W, 1)[:, -4][:, None]; p.W = np.where(p.W >= top, p.W, 0); p.W /= np.maximum(p.W.sum(1, keepdims=True), 1e-9)
-for p in PARTES:                      # cabeza un 8 % mayor: proporción anime heroica (7 cabezas)
-    if p.nombre in ("cabeza", "oreja", "ojo", "ceja", "boca", "pelo", "cordon"): p.V = PIV + (p.V - PIV) * 1.08
-for k in ("coleta_1", "coleta_2"): EXTRA[k] = (EXTRA[k][0], *(PIV + (np.array(q) - PIV) * 1.08 for q in EXTRA[k][1:]))
+ESC_CAB = 1.13                        # cabeza mayor: proporción anime heroica (unas 6,7 cabezas)
 for p in PARTES:
-    it = {"pantalon": 4, "chaqueta": 5, "camiseta": 6, "piel": 1, "faja": 1}.get(p.nombre, 0)
+    if p.nombre in ("pelo", "cordon", "oreja") or hasattr(p, "M"):
+        p.V = PIV + (p.V - PIV) * ESC_CAB
+        if hasattr(p, "M"): p.M = {k: v * ESC_CAB for k, v in p.M.items()}
+for k in ("coleta_1", "coleta_2"): EXTRA[k] = (EXTRA[k][0], *(PIV + (np.array(q) - PIV) * ESC_CAB for q in EXTRA[k][1:]))
+for p in PARTES:
+    it = {"pantalon": 4, "rodillera": 3, "chaqueta": 16, "camiseta": 12, "piel": 2, "guante_mano": 2, "faja": 2, "cana": 2}.get(p.nombre, 0)
     if it:
         Nn = p.normales(); E = vecinos(p.F, len(p.V))
         for _ in range(it): m_ = Nn.copy(); np.add.at(m_, E[:, 0], Nn[E[:, 1]] * .6); np.add.at(m_, E[:, 1], Nn[E[:, 0]] * .6); Nn = unit(m_)

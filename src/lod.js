@@ -5,7 +5,7 @@ import { MeshoptSimplifier as MS } from 'three/addons/libs/meshopt_simplifier.mo
 const plano = (a, n = a.itemSize) => { const f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = a.getComponent(i, j); return f; };
 function compartir(g, idx) { const r = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) r.setAttribute(k, a); r.setIndex(new THREE.BufferAttribute(g.attributes.position.count > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1)); r.boundingSphere = g.boundingSphere?.clone() ?? null; return r; }
 /** medio: respeta costuras de textura (se ve). sombra: suelda por posición (solo proyecta). */
-export async function reducir(g, { medio = .5, sombra = .16 } = {}) {
+export async function reducir(g, { medio = .68, sombra = .22 } = {}) {
   await MS.ready; const I = new Uint32Array(g.index.array), P = plano(g.attributes.position), N = plano(g.attributes.normal, 3), m = MS.simplifyWithAttributes(I, P, 3, N, 3, [.4, .4, .4], null, Math.floor(I.length * medio / 3) * 3, .02, ['Permissive'])[0], r = MS.generatePositionRemap(P, 3), s = MS.simplify(I.map(i => r[i]), P, 3, Math.floor(I.length * sombra / 3) * 3, .05)[0];
   return { medio: compartir(g, m), sombra: compartir(g, s) };
 }

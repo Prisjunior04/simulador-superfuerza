@@ -1,5 +1,5 @@
 """Herramientas de malla en numpy compartidas por los scripts de modelado."""
-import numpy as np
+import bpy, numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 

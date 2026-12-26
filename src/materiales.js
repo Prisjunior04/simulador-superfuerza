@@ -118,8 +118,10 @@ export function matCielo(mapa) {
 // ------------------------------------------------------------------ personaje
 const PIEL_VERT = /* glsl */`
   #include <skinning_pars_vertex>
+  #include <morphtarget_pars_vertex>
   vec3 vPos, vNor;
   void posar() { vec3 objectNormal = normal; vec3 transformed = position;
+    #include <morphtarget_vertex>
     #ifdef USE_SKINNING
       #include <skinbase_vertex>
       #include <skinnormal_vertex>
@@ -138,7 +140,8 @@ export function matHeroe(mapa) {
         float nl = dot(N, uSol); float s = nl * .5 + .5; s = s * mix(.62, 1.06, smoothstep(.25, .85, ao));
         float dir = 1.;
         #ifdef AUTOSOMBRA
-          dir = mix(1., sombraDin(vM + N * .022, .0035), smoothstep(-.02, .18, nl));
+          vec3 q = vM + N * .022, t1 = normalize(cross(uSol, vec3(0., 1., 0.))) * .021, t2 = cross(uSol, t1);       // tres muestras: funde las puntas del pelo en una mancha limpia
+          dir = mix(1., (sombraDin(q + t2, .0035) + sombraDin(q + t1 - t2 * .5, .0035) + sombraDin(q - t1 - t2 * .5, .0035)) / 3., smoothstep(-.02, .18, nl));
         #endif
         float luz = smoothstep(.485, .515, s) * smoothstep(.35, .65, dir) * uEnSol;
         // tono de sombra propio de cada material: la piel se enrojece, la tela se enfría
@@ -179,11 +182,21 @@ export function matContorno(mapa, grosor = 1) {
         #endif
         gl_FragColor = vec4(niebla(b * b * vec3(.30, .20, .26) + vec3(.045, .03, .055), vM), 1.); }` });
 }
-export function matRostro(mapa) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...comunes('uSol'), uMapa: { value: mapa }, uCelda: { value: new THREE.Vector2() }, uEnSol: { value: 1 }, uFrente: { value: new THREE.Vector3(0, 0, 1) } },
-    vertexShader: `uniform vec2 uCelda; varying vec2 vUv; varying vec3 vM; ${PIEL_VERT} void main() { posar(); vUv = uv + uCelda; vec4 w = modelMatrix * vec4(vPos, 1.); vM = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D uMapa; uniform float uEnSol; uniform vec3 uFrente; varying vec2 vUv; varying vec3 vM; ${NIEBLA}
-      void main() { vec4 t = texture2D(uMapa, vUv); if (t.a < .02) discard; float l = smoothstep(-.25, .15, dot(uFrente, uSol)) * uEnSol; gl_FragColor = vec4(niebla(t.rgb * mix(vec3(.74, .66, .80), vec3(1.03, 1., .97), l), vM), t.a); }` });
+// Rostro: la luz se aplana en vertical para que la sombra dibuje un perfil limpio, como en el anime.
+// color.g separa piel (0), ojo (.5) y tinta (.6), que no reciben sombra de forma.
+export function matCara(mapa) {
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...comunes('uSol'), uMapa: { value: mapa }, uEnSol: { value: 1 }, uFrente: { value: new THREE.Vector3(0, 0, 1) } },
+    vertexShader: /* glsl */`attribute vec4 color; varying vec2 vUv; varying vec4 vCol; varying vec3 vN, vM; ${PIEL_VERT}
+      void main() { posar(); vUv = uv; vCol = color; vN = normalize(mat3(modelMatrix) * vNor); vec4 w = modelMatrix * vec4(vPos, 1.); vM = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */`uniform sampler2D uMapa; uniform float uEnSol; uniform vec3 uFrente; varying vec2 vUv; varying vec4 vCol; varying vec3 vN, vM; ${NIEBLA}
+      void main() {
+        vec3 b = texture2D(uMapa, vUv).rgb, N = normalize(vN), V = normalize(cameraPosition - vM), L = normalize(uSol * vec3(1., .22, 1.)); float piel = step(vCol.g, .2);
+        float s = dot(N, L) * .5 + .5, ancho = max(fwidth(s), .006); float luz = smoothstep(.50 - ancho, .50 + ancho, s) * uEnSol;
+        vec3 c = mix(b * vec3(.83, .63, .67), b * vec3(1.09, 1.035, .955), luz); float ter = luz * (1. - smoothstep(.50, .56, s)); c = mix(c, b * vec3(1.05, .84, .74), ter * .5);
+        c = mix(c, c * vec3(.80, .66, .74), (1. - smoothstep(.22, .50, vCol.r)) * .8);
+        float fr = 1. - max(dot(N, V), 0.); c += vec3(.62, .50, .32) * smoothstep(.66, .74, fr) * smoothstep(-.10, .35, dot(N, uSol)) * uEnSol * .5 * (.35 + b);
+        float l = smoothstep(-.25, .15, dot(uFrente, uSol)) * uEnSol; c = mix(b * mix(vec3(.80, .74, .88), vec3(1.03, 1., .97), l), c, piel);
+        gl_FragColor = vec4(niebla(c, vM), 1.); }` });
 }
 export const matProfundidad = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `${PIEL_VERT} void main() { posar();
   #ifdef USE_INSTANCING

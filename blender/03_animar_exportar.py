@@ -146,13 +146,13 @@ if __name__ == "__main__":
                 g = o.vertex_groups.new(name=h)
                 for v in q: g.add([int(v)], float(W[v, IDX[h]]), "REPLACE")
         return o
-    mc = material("heroe", f"{AQUI}/datos/heroe_color.png"); mr = material("rostro", f"{AQUI}/datos/rostro.png", True); malla("cuerpo", D["V"], D["F"], D["uv"], D["W"], mc, D["N"], D["color"])
-    for nom, clave in (("ojos", "ojo"), ("cejas", "ceja"), ("boca", "boca")):
-        V, F, UV, W, of = [], [], [], [], 0
-        for p in D["rostro"]:
-            if p["nombre"] != clave: continue
-            V.append(p["V"]); W.append(p["W"]); F += [tuple(i + of for i in f) for f in p["F"]]; of += len(p["V"]); UV += [(p["P"][i][0] * .25, 1 - p["P"][i][1] * .25) for f in p["F"] for i in f]
-        malla(nom, np.concatenate(V), F, UV, np.concatenate(W), mr)
+    ruta = f"{AQUI}/datos/heroe_color.png"; mats = (material("heroe", ruta), material("cara", ruta)); Fc = np.array([D["cara"][f[0]] for f in D["F"]]); ini = np.r_[0, np.cumsum([len(f) for f in D["F"]])]
+    for nom, m_, sel in (("cuerpo", mats[0], False), ("cara", mats[1], True)):      # la cara va aparte: es la única malla con expresiones
+        v = np.nonzero(D["cara"] == sel)[0]; mapa = -np.ones(len(D["V"]), int); mapa[v] = np.arange(len(v)); fs = np.nonzero(Fc == sel)[0]; F = [tuple(int(mapa[i]) for i in D["F"][f]) for f in fs]; UV = np.concatenate([D["uv"][ini[f]:ini[f + 1]] for f in fs])
+        o = malla(nom, D["V"][v], F, UV, D["W"][v], m_, D["N"][v], D["color"][v])
+        if sel:
+            o.shape_key_add(name="sereno")
+            for k, d in D["formas"].items(): b = o.shape_key_add(name=k); b.data.foreach_set("co", (D["V"][v] + d[v]).ravel()); b.value = 0
     ao.animation_data_create()
     for pb in ao.pose.bones: pb.rotation_mode = "QUATERNION"
     for nom, (dur, f) in CLIPS.items():
@@ -166,5 +166,5 @@ if __name__ == "__main__":
         t = ao.animation_data.nla_tracks.new(); t.name = nom; st = t.strips.new(nom, 0, ac); t.mute = nom != "reposo"
     ao.animation_data.action = None
     bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=f"{AQUI}/heroe.blend", compress=True)
-    bpy.ops.export_scene.gltf(filepath=f"{AQUI}/../assets/heroe.glb", export_format="GLB", export_animation_mode="NLA_TRACKS", export_image_format="WEBP", export_image_quality=86, export_vertex_color="ACTIVE", export_normals=True, export_tangents=False, export_skins=True, export_influence_nb=4, export_optimize_animation_size=True, export_def_bones=False, export_yup=True)
+    bpy.ops.export_scene.gltf(filepath=f"{AQUI}/../assets/heroe.glb", export_format="GLB", export_animation_mode="NLA_TRACKS", export_image_format="WEBP", export_image_quality=86, export_vertex_color="ACTIVE", export_normals=True, export_tangents=False, export_skins=True, export_influence_nb=4, export_optimize_animation_size=True, export_def_bones=False, export_morph=True, export_morph_normal=False, export_morph_tangent=False, export_yup=True)
     print("GLB", os.path.getsize(f"{AQUI}/../assets/heroe.glb") // 1024, "KB")

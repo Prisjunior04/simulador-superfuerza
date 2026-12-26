@@ -1,5 +1,5 @@
-"""Paso 2: desplegado UV, atlas de color 2048 pintado por código, oclusión por vértice
-y calcomanías del rostro. Entrada: heroe_partes.pkl. Salida: heroe_pintado.pkl + PNG."""
+"""Paso 2: desplegado UV, atlas de color 2048 pintado por código (ropa, piel, pelo y ojos)
+y oclusión por vértice. Entrada: heroe_partes.pkl. Salida: heroe_pintado.pkl + PNG."""
 import os, sys, pickle, math
 AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI)
 import bpy, numpy as np
@@ -8,7 +8,7 @@ from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw, ImageFilter
 from malla import *
 D = pickle.load(open(f"{AQUI}/datos/heroe_partes.pkl", "rb")); HU = {h[0]: (np.array(h[2]), np.array(h[3])) for h in D["huesos"]}
-TAM = 4096      # se pinta al doble y se reduce: bordes de tinta limpios
+TAM = 2048 if os.environ.get('RAPIDO') else 4096      # se pinta al doble y se reduce: bordes de tinta limpios
 def hx(h): h = h.lstrip("#"); return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)]) / 255.
 def mz(a, b, t): t = np.asarray(t)[..., None]; return a * (1 - t) + b * t
 def linea(d, g, suave=.0008): return 1 - smoothstep(g, g + suave, np.abs(d))
@@ -27,15 +27,36 @@ ARENA, ARENA2 = hx("#d8bf92"), hx("#b08f63"); TINTA = hx("#1d2733"); COBRE, COBR
 EY = np.array([0, -.035, 1.595])
 def p_mano(p, l):
     a, b = HU[f"hand_{l}"][0], HU[f"middle_01_{l}"][0]; L = np.linalg.norm(b - a); return (p - a) @ ((b - a) / L) / L, a, b
+ROSTRO = ("ojo", "tinta", "linea", "ceja", "diente", "lengua")
+def pinta_ojo(x, z, lado):
+    """Ojo de anime: iris ámbar con degradado, pupila, aro oscuro y brillos siempre hacia el mismo lado."""
+    ax = np.abs(x); c = np.tile(hx("#f7f3ee"), (len(x), 1)); c = mz(c, hx("#dcd3dc"), .8 * smoothstep(.0150, .0195, np.abs(ax - .034))); cx, cz, rx, rz = .0338, 1.6872, .0086, .0112
+    X, Z = (ax - cx) / rx, (z - cz) / rz; e = np.hypot(X, Z); g = np.clip((1 - Z) / 2, 0, 1); a = np.arctan2(Z, X); borde = lambda r, q=.05: 1 - smoothstep(r - q, r + q, e)
+    iris = mz(np.tile(hx("#6d2410"), (len(x), 1)), hx("#e8892c"), smoothstep(.18, .66, g)); iris = mz(iris, hx("#ffd26a"), smoothstep(.62, .98, g) * (e < .86)); iris = mz(iris, hx("#ffe79c"), .55 * smoothstep(.4, .8, np.sin(a * 22)) * smoothstep(.45, .62, e) * smoothstep(.88, .78, e) * smoothstep(.45, .7, g))
+    iris = mz(iris, hx("#34110b"), smoothstep(.80, .87, e)); iris = mz(iris, hx("#210a0a"), 1 - smoothstep(.40, .46, np.hypot(X, Z * 1.02))); c = mz(c, iris, borde(1., .035))
+    c = mz(c, hx("#5b4668"), .50 * smoothstep(1.6918, 1.6936, z + 60 * (ax - .034) ** 2 * .6))                   # sombra del párpado sobre el globo
+    bx = (x - lado * cx) / rx       # brillo grande arriba a la izquierda de la pantalla (x negativa)
+    c = mz(c, np.ones(3), 1 - smoothstep(.92, 1.04, np.hypot((bx + .36) / .33, (Z - .36) / .30))); c = mz(c, hx("#fff1cf"), .95 * (1 - smoothstep(.88, 1.08, np.hypot((bx - .40) / .17, (Z + .46) / .16)))); return c
+def pinta_rostro(parte, mat, q, u, v):
+    x, y, z = q.T; ax = np.abs(x); fr = smoothstep(-.05, -.09, y); T_ = lambda h: np.tile(hx(h), (len(x), 1))
+    if mat == "ojo": return pinta_ojo(x, z, np.sign(x))
+    if mat == "tinta": return mz(T_("#1c1118"), hx("#5a2a20"), .75 * smoothstep(.030, .020, ax) * (z < 1.684))
+    if mat == "linea": return T_("#7b3527") if parte == "pliegue" else T_("#5a231d")
+    if mat == "ceja": corte = np.abs(ax - (.0470 + .30 * (z - 1.7150))) < .0011; c = mz(T_("#14303a"), hx("#1f4a55"), smoothstep(1.7135, 1.7175, z)); return np.where((corte & (x > 0))[:, None], PIEL, c)
+    if mat == "diente": return mz(T_("#fbf6ef"), hx("#d9c6bf"), smoothstep(.010, .019, ax))
+    if mat == "lengua": return T_("#cf5f57")
+    c = np.tile(PIEL, (len(x), 1)); c = mz(c, RUBOR, .40 * gauss(ax - .046, .017) * gauss(z - 1.6605, .0095) * fr); c = mz(c, RUBOR, .42 * gauss(ax, .009) * gauss(z - 1.6585, .0065) * fr)
+    c = mz(c, hx("#b35f49"), .55 * gauss(ax, .013) * gauss(z - 1.6245, .0036) * fr); c = mz(c, PIELS, .45 * gauss(ax, .010) * gauss(z - 1.6150, .0022) * fr)                       # labio y su sombra
+    c = mz(c, hx("#e3aa80"), .75 * gauss(ax, .0024) * smoothstep(1.660, 1.668, z) * smoothstep(1.705, 1.690, z) * fr); c = mz(c, hx("#f0c096"), .8 * (1 - smoothstep(.7, 1.1, np.hypot(x / .0030, (z - 1.6600) / .0026))) * fr)   # luz de la nariz
+    for a in (.0052,): c = mz(c, hx("#7d3a2b"), .85 * (1 - smoothstep(.7, 1.1, np.hypot((ax - a) / .0024, (z - 1.6512) / .0011))) * fr)                                            # fosas
+    c = mz(c, PIELS, .60 * smoothstep(1.738, 1.760, z) * smoothstep(-.02, -.08, y)); c = mz(c, PIELS, .5 * smoothstep(1.607, 1.592, z) * smoothstep(-.100, -.06, y))
+    if parte == "cabeza":
+        c = mz(c, hx("#5a4a48"), .62 * smoothstep(1.672, 1.715, z) * smoothstep(-.050, -.020, y)); c = np.where((u > .55)[:, None], hx("#8a4434"), c); c = np.where((u > 1.05)[:, None], hx("#6a1c1e"), c)
+    if parte == "oreja": c = mz(c, PIELS, .8 * (gauss(v - .60, .07) + smoothstep(.84, .95, v))); c = mz(c, RUBOR, .35 * smoothstep(1.662, 1.650, z))
+    return c
 def pinta(parte, mat, p, n, P):
     x, y, z = p.T; u, v = P.T; ax = np.abs(x); r1 = ruido(p, 26); r2 = ruido(p, 90, 2)
-    if parte in ("cabeza", "oreja"):
-        q = EY + (p - EY) / 1.08; x, y, z = q.T; ax = np.abs(x); c = np.tile(PIEL, (len(p), 1)); fr = smoothstep(-.05, -.09, y)
-        c = mz(c, RUBOR, .38 * gauss(ax - .046, .020) * gauss(z - 1.660, .012) * fr); c = mz(c, RUBOR, .34 * gauss(ax, .010) * gauss(z - 1.657, .008) * fr)
-        c = mz(c, hx("#b9654c"), .55 * gauss(ax, .015) * gauss(z - 1.6245, .0042) * fr); c = mz(c, PIELS, .55 * smoothstep(1.735, 1.765, z) * smoothstep(-.02, -.08, y))
-        c = mz(c, hx("#5a4a48"), .62 * smoothstep(1.672, 1.715, z) * smoothstep(-.050, -.020, y) * (parte == "cabeza")); c = mz(c, PIELS, .5 * smoothstep(1.610, 1.595, z) * smoothstep(-.105, -.06, y))
-        if parte == "oreja": c = mz(c, PIELS, .85 * smoothstep(.55, .9, v))
-        return c
+    if mat in ROSTRO or parte in ("cabeza", "oreja"): return pinta_rostro(parte, mat, EY + (p - EY) / 1.13, u, v)
     if mat == "piel":
         c = np.tile(PIEL, (len(p), 1)); c = mz(c, PIELS, .16 * r1)
         if parte == "cuello": return mz(c, PIELS, .55 * smoothstep(.55, .95, v))
@@ -45,15 +66,6 @@ def pinta(parte, mat, p, n, P):
             m = x * s > .48
             for f in ("index", "middle", "ring", "pinky"):
                 for k in ("01", "02", "03"): c = mz(c, RUBOR, .42 * m * gauss(np.linalg.norm(p - HU[f"{f}_{k}_{l}"][0], axis=1), .0125))
-            # manos: venda hasta los nudillos (derecha), guante sin dedos (izquierda)
-            pul = np.linalg.norm(np.cross(p - HU[f"thumb_01_{l}"][0], unit(HU[f"thumb_02_{l}"][1] - HU[f"thumb_01_{l}"][0])), axis=1); tp = (p - HU[f"thumb_02_{l}"][0]) @ unit(HU[f"thumb_02_{l}"][1] - HU[f"thumb_02_{l}"][0])
-            es_pul = (pul < .021) & ((p - HU[f"thumb_01_{l}"][0]) @ unit(HU[f"thumb_02_{l}"][1] - HU[f"thumb_01_{l}"][0]) > .012)
-            lim = 1.12 if l == "r" else 1.26; dentro = m & (t > -.25) & np.where(es_pul, tp < .006, t < lim); ink = m & np.where(es_pul, np.abs(tp - .006) < .0013, np.abs(t - lim) < .018)
-            if l == "r":
-                k = (t * 4.6 + .35 * np.sin(np.arctan2(p[:, 1] - a[1], p[:, 2] - a[2]))) % 1; cv = mz(np.tile(CREMA, (len(p), 1)), CREMA2, .75 * smoothstep(.25, .0, k) + .12 * r1); cv = mz(cv, hx("#8d7558"), smoothstep(.055, .03, k))
-            else:
-                cv = mz(np.tile(CUERO, (len(p), 1)), CUERO * .7, .5 * r1); cv = mz(cv, CORAL, linea(t - .62, .10, .02)); cv = mz(cv, TINTA, linea(np.abs(t - .62) - .115, .012, .01))
-            c = np.where(dentro[:, None], cv, c); c = np.where(ink[:, None], TINTA, c)
         return c
     if mat == "camiseta":
         c = np.tile(hx("#262f3d"), (len(p), 1)); c = mz(c, hx("#334152"), .7 * smoothstep(.35, .5, np.abs((ax * 1.0 + z * .55) * 14 % 1 - .5) * 2 - .3) * (z < 1.24)); return mz(c, CORAL, linea(z - 1.518 - .10 * y, .0035))
@@ -73,6 +85,11 @@ def pinta(parte, mat, p, n, P):
         for z0, w0 in ((-.74, .22), (-.20, .42), (.34, .62)): e |= (Z > z0) & (Z < z0 + .40) & (aX < w0)
         flecha = (np.abs(Z - (1.42 - .95 * aX)) < .115) & (aX < .34)
         c = np.where(((aro | flecha) & atras)[:, None], CREMA, c); c = np.where((e & atras)[:, None], CORAL, c); return c
+    if mat == "guante":
+        l = "l" if x.mean() > 0 else "r"; t, a, b = p_mano(p, l); dor = -unit(np.cross(HU[f"index_01_{l}"][0] - a, HU[f"pinky_01_{l}"][0] - a)) * (1 if l == "l" else -1); de = n @ dor
+        c = mz(np.tile(hx("#3d2b2c"), (len(p), 1)), hx("#57403a"), .55 * smoothstep(.45, .75, r1)); c = mz(c, hx("#6e5144"), .8 * smoothstep(-.15, -.35, de) * (t > .15)); c = mz(c, TINTA, .9 * linea(de + .22, .05, .05) * (t > .1))
+        c = mz(c, CORAL, (de > -.1) * linea(t - .34, .075, .015)); c = mz(c, TINTA, (de > -.1) * linea(np.abs(t - .34) - .088, .010, .01)); lat = (p - a) @ np.cross(unit(b - a), dor); return mz(c, CREMA, .75 * (de > .1) * linea(np.abs(lat) - .019, .0009) * (((t * 14) % 1) < .6) * (t > .44) * (t < .86))
+    if mat == "lengueta": c = mz(np.tile(hx("#4a2f35"), (len(p), 1)), hx("#2b1d25"), .6 * smoothstep(.55, 1, np.abs(u - .5) * 2)); return mz(c, CORAL, v > .90)
     if mat == "forro": return mz(np.tile(CORAL, (len(p), 1)), CORAL2, .5 * smoothstep(.6, 0, v))
     if mat == "crema":
         c = mz(np.tile(CREMA, (len(p), 1)), CREMA2, .30 * r1)
@@ -98,26 +115,29 @@ def pinta(parte, mat, p, n, P):
         lado = (np.abs(y + .015 - .03 * (z - .5)) < .016) & (dx > 0); bl = np.abs(np.abs(y + .015 - .03 * (z - .5)) - .016) < .0016
         c = np.where((lado & (z < .95))[:, None], PETROL, c); c = np.where((bl & (dx > 0) & (z < .95))[:, None], TINTA, c)
         # refuerzo de rodilla
-        rx = np.abs(dx) / .070; rz = np.abs(z - .555) / .105; d = np.maximum(np.maximum(rx, rz), (rx + rz) * .68); f = y < -.02
-        c = mz(c, hx("#b7905c"), f * (d < 1)); c = mz(c, TINTA, .85 * f * linea(d - 1, .018, .012)); c = mz(c, CREMA, .8 * f * linea(d - .90, .010, .01) * (((rx * 9 + rz * 9) % 1) < .6))
+        rx = np.abs(dx) / .062 + 9 * (parte != "rodillera"); rz = np.abs(z - .555) / .098; d = np.maximum(np.maximum(rx, rz), (rx + rz) * .68); f = y < -.02
+        c = mz(c, hx("#b7905c"), f * (d < 1)); c = mz(c, TINTA, .85 * f * linea(d - 1, .055, .02)); c = mz(c, CREMA, .8 * f * linea(d - .84, .013, .012) * (((rx * 9 + rz * 9) % 1) < .6))
         for k in (-.4, .4): c = mz(c, ARENA2 * .8, .8 * f * (d < .82) * linea((z - .555) / .105 - k, .02, .02))
         b = np.abs(z - (.90 - .55 * (np.abs(y + .02)))) ; c = mz(c, TINTA, .75 * linea(b, .0015) * (dx > .02) * (y < .0) * (z > .84)); c = mz(c, TINTA, .55 * linea(x, .0016) * (z > .8)); return c
     if mat == "bota":
         c = mz(np.tile(BOTA, (len(p), 1)), hx("#4d4552"), .6 * smoothstep(.45, .8, r1))
-        if parte == "empeine": c = np.where((v > .70)[:, None], mz(np.tile(COBRE, (len(p), 1)), COBRE2, .5 * smoothstep(.78, .70, v)), c); c = mz(c, TINTA, linea(v - .70, .010, .006)); c = mz(c, CREMA, .7 * linea(v - .665, .006, .005) * (((u * 40) % 1) < .6)); c = mz(c, BOTA2, .8 * (v < .20) * (np.abs(u - .5) < .5)); c = mz(c, TINTA, linea(v - .20, .008, .006))
+        if parte == "empeine": c = np.where((v > .70)[:, None], mz(np.tile(COBRE, (len(p), 1)), COBRE2, .5 * smoothstep(.78, .70, v)), c); c = mz(c, TINTA, linea(v - .70, .010, .006)); c = mz(c, CREMA, .7 * linea(v - .665, .006, .005) * (((u * 40) % 1) < .6));
         else: c = mz(c, CORAL, .95 * linea(z - .245, .006, .001))
         return c
     if mat == "suela": c = mz(np.tile(hx("#cbb18a"), (len(p), 1)), hx("#77603f"), .85 * smoothstep(.016, .009, z)); return mz(c, TINTA, linea(z - .0205, .0014))
     if mat == "cuero": c = mz(np.tile(CUERO, (len(p), 1)), CUERO * 1.5, .5 * r1); return mz(c, CUERO * .6, linea((v * 1.0) - .9, .02, .01)) if parte == "guante" else c
     if mat == "venda": k = (v * 8.5 + u) % 1; c = mz(np.tile(CREMA, (len(p), 1)), CREMA2, .85 * smoothstep(.62, 1.0, k) + .20 * r1); return mz(c, hx("#8d7558"), smoothstep(.955, .985, k))
     if mat == "cobre": c = mz(np.tile(COBRE, (len(p), 1)), COBRE2, .55 * smoothstep(.4, .75, r1)); return mz(mz(c, COBRE2 * .7, linea(np.abs(v - .5) - .20, .02, .02)), hx("#f3c08a"), .8 * linea(v - .62, .05, .05)) if parte == "aro" else c
-    if mat == "pelo":
-        cob = u > 1; t = v; c = mz(np.tile(hx("#122733"), (len(p), 1)), hx("#24505c"), np.clip((u - .3) * 1.1, 0, .5) + .45 * smoothstep(.35, 1, t)); c = mz(c, hx("#3f8288"), .55 * smoothstep(.80, 1, t)); cb = mz(np.tile(hx("#a4512a"), (len(p), 1)), hx("#ee9a55"), smoothstep(.1, .8, t))
-        return np.where(cob[:, None], cb, c)
+    if mat == "pelo":     # u = 10 * tono + posición a lo ancho del mechón; v = de raíz a punta
+        k = np.floor(u / 10 + 1e-6) / 20; s = np.clip(u - k * 200, 0, 1); cob = (k > 1.5) & (k < 4); base = k > 4; t = v; c = mz(np.tile(hx("#0f2a35"), (len(p), 1)), hx("#1f5560"), np.clip((k - .25) * 1.1, 0, .5) + .5 * smoothstep(.15, .85, t)); c = mz(c, hx("#3c8a8f"), .60 * smoothstep(.72, 1, t))
+        cb = mz(np.tile(hx("#a4512a"), (len(p), 1)), hx("#f0a05a"), smoothstep(.05, .7, t)); c = np.where(cob[:, None], cb, c)
+        f = np.zeros(len(p))                          # hebras de tinta que siguen el mechón y mueren antes de la punta
+        for s0, a, b, g in ((.16, .10, .74, .030), (.32, .34, .90, .036), (.62, .20, .82, .032)): f = np.maximum(f, (1 - smoothstep(g * .4, g, np.abs(s - s0))) * smoothstep(a, a + .12, t) * smoothstep(b, b - .16, t))
+        c = mz(c, np.where(cob[:, None], hx("#7c3517"), hx("#0b222c")), .50 * f); return np.where(base[:, None], hx("#12303b"), c)
     return np.tile(np.array([1, 0, 1.]), (len(p), 1))
 
 # ---------- unir partes ----------
-cu = [p for p in D["partes"] if p["mat"] != "rostro"]; ro = [p for p in D["partes"] if p["mat"] == "rostro"]
+cu = D["partes"]
 V, F, PA, NO, W, idp, of = [], [], [], [], [], [], 0
 for i, p in enumerate(cu):
     q = Pieza("", p["V"], p["F"]); V.append(p["V"]); F += [tuple(a + of for a in f) for f in p["F"]]; idp += [i] * len(p["F"]); PA.append(p["P"]); W.append(p["W"]); n = p["N"] if p["N"] is not None else q.normales(); NO.append(n); of += len(p["V"])
@@ -128,7 +148,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 m = bpy.data.meshes.new("h"); m.from_pydata(V.tolist(), [], F); o = bpy.data.objects.new("h", m); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.objects.active = o; o.select_set(True); m.uv_layers.new(name="UVMap")
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(72), island_margin=0, scale_to_bounds=False); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode="OBJECT")
 uv = np.zeros(len(m.loops) * 2); m.uv_layers[0].data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
-esc = {"cabeza": 1.7, "oreja": 1.2, "pelo": .55, "vivo": .5, "suela": .6, "forro": .5, "camiseta": .6, "cordon": .6, "correa": .6, "cana": .8, "chaqueta": 1.35, "pantalon": .85, "cola": 1.1}
+esc = {"cabeza": 1.8, "oreja": 1.2, "globo": 4.5, "ceja": 1.6, "tinta": .8, "linea": .6, "pliegue": .6, "dientes": .8, "lengua": .5, "pelo": .75, "vivo": .5, "suela": .6, "ribete": .5, "cordones": .5, "ojal": .6, "hebilla": .7, "guante_mano": 1.2, "nudillera": 1.1, "forro": .5, "camiseta": .6, "cordon": .6, "correa": .6, "cana": .8, "chaqueta": 1.35, "pantalon": .85, "cola": 1.1}
 nl = np.array([len(f) for f in F]); lp = np.repeat(idp, nl); uv *= np.array([esc.get(cu[i]["nombre"], 1.) for i in lp])[:, None]; m.uv_layers[0].data.foreach_set("uv", uv.ravel())
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.uv.select_all(action="SELECT"); bpy.ops.uv.pack_islands(margin=.0022, rotate=True, scale=True); bpy.ops.object.mode_set(mode="OBJECT")
 m.uv_layers[0].data.foreach_get("uv", uv2 := np.zeros(len(uv) * 2)); uv = uv2.reshape(-1, 2); print("uv", uv.min(0), uv.max(0))
@@ -158,58 +178,13 @@ for i in range(len(V)):
         q = B.ray_cast(o_, Vector(d[k]), .22)
         if q[3] is not None: h += w_[k] * (1 - (q[3] / .22) ** .6)
     ao[i] = 1 - h
-br = {"pelo": .8, "cobre": 1., "cuero": .45, "bota": .45, "piel": .18, "hombrera": .35, "coral": .1}; gl = np.array([br.get(cu[i]["mat"], .0) for i in vp]); gr = np.array([cu[i]["grosor"] for i in vp])
+br = {"ojo": .5, "tinta": .6, "linea": .6, "ceja": .6, "diente": .4, "lengua": .4, "pelo": .8, "cobre": 1., "cuero": .45, "bota": .45, "piel": .18, "hombrera": .35, "guante": .4, "coral": .1}; gl = np.array([br.get(cu[i]["mat"], .0) for i in vp]); gr = np.array([cu[i]["grosor"] for i in vp])
+E = vecinos(F, len(V)); g = np.maximum(np.bincount(E.ravel(), minlength=len(V)), 1); ao = np.nan_to_num(ao, nan=.7)
+for _ in range(5): m_ = np.bincount(E[:, 0], ao[E[:, 1]], len(V)) + np.bincount(E[:, 1], ao[E[:, 0]], len(V)); ao = ao * .5 + m_ / g * .5       # sin ruido de muestreo: manchas limpias
 color = np.stack([ao, gl, gr], 1); print("oclusión media", ao.mean())
 
-# ---------- rostro dibujado: ojos, cejas y bocas (atlas 1024, 4x4 celdas) ----------
-SS = 1024
-def bez(p, n=40):
-    p = np.array(p, float); t = np.linspace(0, 1, n)[:, None]
-    if len(p) == 3: return (1 - t) ** 2 * p[0] + 2 * t * (1 - t) * p[1] + t * t * p[2]
-    return (1 - t) ** 3 * p[0] + 3 * t * (1 - t) ** 2 * p[1] + 3 * t * t * (1 - t) * p[2] + t ** 3 * p[3]
-rgb = lambda h, a=255: tuple(int(v * 255) for v in hx(h)) + (a,)
-def lienzo(base="#1a1518"): return Image.new("RGBA", (SS, SS), rgb(base, 0))
-def poli(im, pts, col): ImageDraw.Draw(im).polygon([tuple(q) for q in pts], fill=col)
-def trazo(im, c, w0, w1, wm, col):
-    """Línea de tinta con grosor variable, como pincel."""
-    t = np.linspace(0, 1, len(c)); g = np.where(t < .5, w0 + (wm - w0) * np.sin(np.pi * t), w1 + (wm - w1) * np.sin(np.pi * t)) / 2; T_ = unit(np.gradient(c, axis=0)); N_ = np.stack([-T_[:, 1], T_[:, 0]], 1); poli(im, np.r_[c + N_ * g[:, None], (c - N_ * g[:, None])[::-1]], col)
-def ojo(abre, enfado):
-    # u: 0 lagrimal -> 1 rabillo; celda de 52 x 36 mm => se compensa la proporción en y
-    im = lienzo(); K = 52 / 36; cy = 560; h = 250 * abre * 1.0; inc = 60 * enfado
-    sup = np.r_[bez([(120, cy + 90 + inc * .3), (210, cy - h * .95 + inc * 1.3), (430, cy - h * 1.34 + inc * .8), (640, cy - h * 1.14)], 60), bez([(640, cy - h * 1.14), (790, cy - h), (850, cy - h * .45 - 10), (905, cy - 20 * abre)], 40)[1:]]
-    inf = np.r_[bez([(905, cy - 20 * abre), (830, cy + 190 * abre), (560, cy + 262 * abre + 20 * (1 - abre)), (330, cy + 215 * abre + 40 * (1 - abre))], 60), bez([(330, cy + 215 * abre + 40 * (1 - abre)), (220, cy + 190 * abre + 40 * (1 - abre)), (120, cy + 90 + inc * .3)], 20)[1:]]
-    if abre > .12:
-        for off, a in ((0, 90),): trazo(im, sup[8:] + [0, -84 - 18 * abre], 2, 4, 15, rgb("#7a4231", 200))
-        mas = Image.new("L", (SS, SS), 0); ImageDraw.Draw(mas).polygon([tuple(q) for q in np.r_[sup, inf]], fill=255); glob = Image.new("RGBA", (SS, SS), rgb("#f4efe9")); d = ImageDraw.Draw(glob)
-        cx, cy2, rx, ry = 500, cy - 28 + 22 * enfado, 150, 150 * K * .93
-        yy, xx = np.mgrid[0:SS, 0:SS]; e = np.hypot((xx - cx) / rx, (yy - cy2) / ry); A = np.array(glob).astype(float); ty = np.clip((yy - cy2 + ry) / (2 * ry), 0, 1)[..., None]
-        iris = hx("#7a2f12") * 255 * (1 - ty) + hx("#f6a63a") * 255 * ty; iris = np.where((e > .60)[..., None] & (ty > .55), hx("#ffc861") * 255 * .55 + iris * .45, iris); A[..., :3] = np.where((e < 1)[..., None], iris, A[..., :3]); A[..., :3] = np.where(((e < 1.03) & (e > .87))[..., None], hx("#33130d") * 255, A[..., :3]); A[..., :3] = np.where((np.hypot((xx - cx) / 62, (yy - cy2) / (62 * K)) < 1)[..., None], hx("#1e0b0b") * 255, A[..., :3])
-        glob = Image.fromarray(A.astype(np.uint8)); d = ImageDraw.Draw(glob, "RGBA")
-        som = Image.new("RGBA", (SS, SS), (0, 0, 0, 0)); poli(som, np.r_[sup, (sup + [0, 96 * abre])[::-1]], rgb("#4a3550", 120)); glob = Image.alpha_composite(glob, som); d = ImageDraw.Draw(glob, "RGBA")
-        d.ellipse([cx - 98, cy2 - 128, cx - 18, cy2 - 22], fill=(255, 255, 255, 255)); d.ellipse([cx + 42, cy2 + 66, cx + 84, cy2 + 122], fill=(255, 236, 200, 220)); im.paste(glob, (0, 0), mas)
-        trazo(im, inf[6:62], 5, 3, 17, rgb("#4a211c", 255))
-    trazo(im, sup, 20, 34, 74 if abre > .12 else 50, rgb("#1b1216")); 
-    if abre > .12: poli(im, np.r_[bez([(800, cy - h * .86), (880, cy - h * .50), (955, cy - h * .30 - 20)], 20), bez([(955, cy - h * .30 - 20), (915, cy + 10), (868, cy + 34 * abre)], 20)], rgb("#1b1216"))
-    return im
-def ceja(tipo):
-    im = lienzo("#14252e"); i = {0: 0, 1: 1}[tipo]; y0, y1, y2 = ((620, 430, 560), (830, 520, 350))[i]
-    a = bez([(70, y0 - 115), (330, y1 - 190), (620, y1 - 210 + 40 * i), (965, y2)], 60); b = bez([(965, y2), (640, y1 + 10 + 40 * i), (330, y1 + 95), (95, y0 + 150)], 60); poli(im, np.r_[a, b], rgb("#14252e"))
-    d = ImageDraw.Draw(im); X = lambda k: 640 + k
-    d.polygon([(X(70), 0), (X(108), 0), (X(62), SS), (X(24), SS)], fill=rgb("#14252e", 0)); return im      # corte en la ceja
-def boca(tipo):
-    im = lienzo("#5a231f"); L = rgb("#4a1d1c")
-    if tipo == 0: trazo(im, bez([(270, 440), (480, 500), (640, 478), (770, 400)], 50), 6, 14, 24, L); trazo(im, bez([(420, 640), (510, 668), (600, 636)], 20), 2, 2, 16, rgb("#9c5641", 170))
-    elif tipo == 1:   # dientes apretados
-        c = np.r_[bez([(200, 380), (420, 330), (620, 325), (830, 350)], 40), bez([(830, 350), (840, 560), (700, 640), (500, 640)], 30), bez([(500, 640), (300, 640), (190, 540), (200, 380)], 30)]; poli(im, c, rgb("#f3ede4")); trazo(im, bez([(215, 480), (420, 500), (620, 498), (825, 455)], 40), 5, 5, 12, L)
-        for x in (330, 430, 530, 630, 730): ImageDraw.Draw(im).line([(x, 350), (x + 4, 625)], fill=rgb("#b79c92"), width=6)
-        trazo(im, np.r_[c, c[:2]], 20, 20, 22, L)
-    else:             # grito
-        c = np.r_[bez([(250, 290), (420, 230), (600, 230), (780, 290)], 40), bez([(780, 290), (830, 620), (690, 860), (510, 860)], 40), bez([(510, 860), (340, 860), (200, 620), (250, 290)], 40)]; mas = Image.new("L", (SS, SS), 0); ImageDraw.Draw(mas).polygon([tuple(q) for q in c], fill=255)
-        g = Image.new("RGBA", (SS, SS), rgb("#5c1518")); d = ImageDraw.Draw(g); d.ellipse([300, 640, 720, 1000], fill=rgb("#d0584e")); d.polygon([(200, 180), (840, 180), (800, 375), (500, 405), (230, 375)], fill=rgb("#f6f0e8")); d.polygon([(290, 900), (330, 790), (500, 820), (690, 790), (740, 900)], fill=rgb("#efe6dc")); im.paste(g, (0, 0), mas); trazo(im, np.r_[c, c[:2]], 20, 20, 24, L)
-    return im
-at = Image.new("RGBA", (1024, 1024), (26, 18, 22, 0))
-for i, im in enumerate([ojo(1, 0), ojo(.86, 1), ojo(.45, .3), ojo(.04, 0)]): at.paste(im.resize((256, 256), Image.LANCZOS), (i * 256, 0))
-for i, im in enumerate([ceja(0), ceja(1)]): at.paste(im.resize((256, 256), Image.LANCZOS), (i * 256, 256))
-for i, im in enumerate([boca(0), boca(1), boca(2)]): at.paste(im.resize((256, 256), Image.LANCZOS), (i * 256, 512))
-at.save(f"{AQUI}/datos/rostro.png")
-pickle.dump(dict(V=V, F=F, uv=uv, N=NO, W=W, color=color, rostro=ro, huesos=D["huesos"]), open(f"{AQUI}/datos/heroe_pintado.pkl", "wb"))
+ao_ = color[:, 0]; pe = np.array([p["mat"] == "pelo" for p in cu])[vp]; ao_[pe] = np.maximum(ao_[pe], .30 + .7 * PA[pe, 1])      # el pelo solo se oscurece en la raíz
+ao_[np.isin(vp, [i for i, p in enumerate(cu) if p["mat"] in ROSTRO])] = 1
+MF = {k: np.concatenate([p["M"][k] if "M" in p else np.zeros_like(p["V"]) for p in cu]) for k in ("parpadeo", "enojo", "dientes", "grito")}
+cara = np.array(["M" in p or p["nombre"] == "oreja" for p in cu])[vp]
+pickle.dump(dict(V=V, F=F, uv=uv, N=NO, W=W, color=color, formas=MF, cara=cara, huesos=D["huesos"]), open(f"{AQUI}/datos/heroe_pintado.pkl", "wb"))

@@ -1,6 +1,6 @@
 // Héroe: modelo, expresiones, mezcla de animaciones, tela y pelo con muelles, y el golpe.
 import * as THREE from 'three';
-import { matHeroe, matContorno, matRostro } from './materiales.js';
+import { matHeroe, matContorno, matCara } from './materiales.js';
 import { CAPA_SOMBRA } from './escena.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
@@ -10,11 +10,12 @@ export class Heroe {
   constructor(gltf, lod) {
     this.raiz = new THREE.Group(); const m = this.modelo = gltf.scene; this.raiz.add(m); this.vel = new THREE.Vector3(); this.rumbo = Math.PI; this.raiz.rotation.y = this.rumbo; this.enSol = 1;
     const mallas = []; m.traverse(o => o.isMesh && mallas.push(o));
+    const t = mallas[0].material.map; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; t.needsUpdate = true;      // cuerpo y cara comparten atlas
     for (const o of mallas) {
-      const t = o.material.map; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true; o.frustumCulled = false; const n = o.name || o.parent.name;
-      if (/ojos|cejas|boca/.test(n)) { o.material = matRostro(t); this[n.match(/ojos|cejas|boca/)[0]] = o.material; o.renderOrder = n.includes('cejas') ? 4 : 3; }
+      o.frustumCulled = false; const gemela = (g, m) => { const c = new THREE.SkinnedMesh(g, m); c.bind(o.skeleton, o.bindMatrix); c.frustumCulled = false; c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); o.parent.add(c); return c; };
+      if (o.material.name === 'cara') { o.material = this.matCara = matCara(t); const c = gemela(o.geometry, matContorno(t)); this.formas = c.morphTargetInfluences = o.morphTargetInfluences; this.iForma = o.morphTargetDictionary; }
       else {
-        o.material = this.mat = matHeroe(t); this.cuerpo = o; this.geo = { alta: o.geometry, medio: lod.medio }; const gemela = (g, m) => { const c = new THREE.SkinnedMesh(g, m); c.bind(o.skeleton, o.bindMatrix); c.frustumCulled = false; c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); o.parent.add(c); return c; };
+        o.material = this.mat = matHeroe(t); this.cuerpo = o; this.geo = { alta: o.geometry, medio: lod.medio };
         this.contorno = gemela(o.geometry, matContorno(t)); gemela(lod.sombra, o.material).layers.set(CAPA_SOMBRA);      // sombra con malla reducida
       }
     }
@@ -26,9 +27,13 @@ export class Heroe {
     this.muelles = [this.#cadena(['coleta_1', 'coleta_2'], 150, 9, .55), this.#cadena(['faja_a1', 'faja_a2', 'faja_a3'], 95, 6.5, 1), this.#cadena(['faja_b1', 'faja_b2', 'faja_b3'], 105, 6.5, 1)];
   }
   calidad(p) { const g = this.geo[p.mallaHeroe]; this.cuerpo.geometry = this.contorno.geometry = g; const d = this.mat.defines; if (p.autosombra) d.AUTOSOMBRA = 1; else delete d.AUTOSOMBRA; this.mat.needsUpdate = true; }
-  // ---- expresiones: celdas del atlas dibujado
-  cara(e) { if (this.expr === e) return; this.expr = e; const [o, c, b] = { sereno: [0, 0, 0], decidido: [1, 1, 0], tenso: [1, 1, 1], grito: [1, 1, 2] }[e]; this.ojoBase = o; this.cejas.uniforms.uCelda.value.set(c * .25, .25); this.boca.uniforms.uCelda.value.set(b * .25, .5); }
-  #parpadeo(dt) { this.parp -= dt; const p = this.parp, o = this.expr === 'sereno' || this.expr === 'decidido' ? (p < 0 ? 3 : p < .05 ? 2 : this.ojoBase) : this.ojoBase; if (p < -.07) this.parp = 1.6 + Math.random() * 3.4; this.ojos.uniforms.uCelda.value.set(o * .25, 0); }
+  // ---- expresiones: mezcla suave de las formas modeladas (parpadeo, enojo, dientes, grito)
+  cara(e) { this.expr = e; this.meta = { sereno: [0, 0, 0], decidido: [.75, 0, 0], tenso: [1, 1, 0], grito: [1, 0, 1] }[e]; }
+  #rostro(dt) {
+    this.parp -= dt; if (this.parp < -.16) this.parp = 1.6 + Math.random() * 3.4; const quieta = this.expr === 'sereno' || this.expr === 'decidido', f = this.formas, i = this.iForma, k = 1 - Math.exp(-26 * dt);
+    f[i.parpadeo] = quieta && this.parp < 0 ? Math.min(1, 1.5 * Math.sin(Math.PI * Math.min(1, -this.parp / .16))) : 0;
+    ['enojo', 'dientes', 'grito'].forEach((n, j) => { f[i[n]] += (this.meta[j] - f[i[n]]) * k; });
+  }
   // ---- muelles: cada hueso persigue su pose con inercia, gravedad y viento
   #cadena(n, rig, amort, peso) {
     const b = n.map(k => this.h[k]); b.forEach(o => { o.userData.rep = o.quaternion.clone(); });
@@ -61,8 +66,7 @@ export class Heroe {
     this.mixer.update(dt); escena.chocar(p, .38);
     p.y = lerp(p.y, escena.altura(p.x, p.z), 16); this.raiz.rotation.y = this.rumbo; this.modelo.rotation.z = lerp(this.modelo.rotation.z, THREE.MathUtils.clamp(-(this.giro ?? 0) * .22 * cor, -.2, .2), 9); this.raiz.updateMatrixWorld(true);
     if (dt > 1e-5) { const n = dt > .02 ? 2 : 1; for (let i = 0; i < n; i++) for (const c of this.muelles) this.#muelle(c, Math.min(dt, .04) / n, t); }
-    this.#parpadeo(dt); this.enSol = lerp(this.enSol, escena.enSol(p.x, p.z), 10); this.mat.uniforms.uEnSol.value = this.enSol; const f = V.set(0, 0, 1).applyQuaternion(this.h.head.getWorldQuaternion(Q)); 
-    for (const k of ['ojos', 'cejas', 'boca']) { this[k].uniforms.uEnSol.value = this.enSol; this[k].uniforms.uFrente.value.set(Math.sin(this.rumbo), .3, Math.cos(this.rumbo)).normalize(); }
+    this.#rostro(dt); this.enSol = lerp(this.enSol, escena.enSol(p.x, p.z), 10); this.mat.uniforms.uEnSol.value = this.enSol; this.matCara.uniforms.uEnSol.value = this.enSol; this.matCara.uniforms.uFrente.value.set(Math.sin(this.rumbo), .3, Math.cos(this.rumbo)).normalize();
   }
   puno(v) { return this.h.middle_01_r.getWorldPosition(v); }
 }
