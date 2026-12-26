@@ -40,7 +40,7 @@ async function iniciar() {
     const mv = heroe.mov, p = heroe.raiz.position, v = heroe.rapidez, k = mv.pisada; dir.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo));
     if (k) { sonido.paso(k); if (k > .7) fx.polvoPaso(p, dir); }
     // superfuerza: polvo continuo, salida e impacto
-    const der = mv.modo === 'derrapa' && mv.v > 1; if (der || mv.modo === 'suelo' && v > 8.5) { tPolvo -= dt; if (tPolvo <= 0) { tPolvo = .045 * PERFILES.alta.polvo / PERFILES[perfil].polvo; if (mv.sobreAgua) fx.salpica(p, p.y, 3, 2.2); else if (der) fx.derrape(p, dir); else fx.polvoCarrera(p, dir, v / 18); } }
+    const der = mv.modo === 'derrapa' && mv.v > 1; if (der || mv.modo === 'suelo' && v > 8.5) { tPolvo -= dt; if (tPolvo <= 0) { tPolvo = .045 * PERFILES.alta.polvo / PERFILES[perfil].polvo; if (mv.sobreAgua) fx.salpica(p, p.y, 3, 2.2); else if (der) fx.derrape(p, dir); else fx.polvoCarrera(p, dir, Math.min(1, v / 18)); } }
     if (mv.modo === 'prepara' && mv.gigante && prev !== 'prepara') sonido.carga(); prev = mv.modo;
     if (mv.chapuzon) { fx.salpica(p, mundo.terreno.nivelAgua(p.x, p.z), 26, 4); sonido.paso(1); } if (mv.vuelve) { mv.vuelve = false; camara.foco.copy(p).setY(p.y + 1.36); }
     zonas(real, p);
