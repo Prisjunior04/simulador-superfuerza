@@ -10,9 +10,9 @@ export async function reducir(g, { medio = .68, sombra = .22 } = {}) {
   return { medio: compartir(g, m), sombra: compartir(g, s) };
 }
 /** Parte una malla estática en sectores para que la cámara descarte lo que no se ve. */
-export function sectores(malla) {
+export function sectores(malla, paso = 3) {
   const g = malla.geometry, I = g.index.array, p = g.attributes.position, m = malla.matrixWorld, v = new THREE.Vector3(), G = new Map();
-  for (let i = 0; i < I.length; i += 3) { v.fromBufferAttribute(p, I[i]).applyMatrix4(m); const k = v.z < -27 ? 'fondo' : Math.abs(v.x) > Math.abs(v.z) ? (v.x > 0 ? 'este' : 'oeste') : (v.z > 0 ? 'sur' : 'norte'); let a = G.get(k); if (!a) G.set(k, a = []); a.push(I[i], I[i + 1], I[i + 2]); }
+  for (let i = 0; i < I.length; i += paso) { v.fromBufferAttribute(p, I[i]).applyMatrix4(m); const k = v.z < -33.5 ? 'fondo' : Math.abs(v.x) > Math.abs(v.z) ? (v.x > 0 ? 'este' : 'oeste') : (v.z > 0 ? 'sur' : 'norte'); let a = G.get(k); if (!a) G.set(k, a = []); for (let q = 0; q < paso; q++) a.push(I[i + q]); }
   const padre = malla.parent, caja = new THREE.Box3(); if (G.size < 2) return [malla];
   const r = [...G.values()].map(idx => { const q = compartir(g, idx); caja.makeEmpty(); for (const i of idx) caja.expandByPoint(v.fromBufferAttribute(p, i)); q.boundingSphere = caja.getBoundingSphere(new THREE.Sphere()); const o = new THREE.Mesh(q, malla.material); o.position.copy(malla.position); o.quaternion.copy(malla.quaternion); o.scale.copy(malla.scale); o.updateMatrix(); o.matrixAutoUpdate = false; padre.add(o); o.updateMatrixWorld(true); return o; });
   padre.remove(malla); return r;

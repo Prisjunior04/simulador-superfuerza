@@ -7,12 +7,12 @@ const RUTA = new URL('../assets/', import.meta.url);
 export const url = n => (globalThis.SUPERFUERZA_RECURSOS?.[n]) ?? new URL(n, RUTA).href;
 export async function cargarTodo(renderer, progreso) {
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader(); let n = 0;
-  const TEX = ['adoquin', 'acera', 'asfalto', 'ladrillo', 'revoque', 'mosaico', 'letreros', 'hojas', 'luz_suelo', 'luz_edificios', 'cielo', 'humo', 'grieta'];
+  const TEX = ['adoquin', 'acera', 'asfalto', 'ladrillo', 'revoque', 'mosaico', 'letreros', 'teja', 'hojas', 'luz_suelo', 'luz_edificios', 'cielo', 'humo', 'grieta'];
   const total = TEX.length + 4, listo = v => { progreso(++n / total); return v; }, R = { tex: {} };
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const textura = async k => {
     const t = await tl.loadAsync(url(k + '.webp')); t.colorSpace = THREE.NoColorSpace; t.flipY = k === 'cielo';
-    const rep = ['adoquin', 'acera', 'asfalto', 'ladrillo', 'revoque'].includes(k); t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    const rep = ['adoquin', 'acera', 'asfalto', 'ladrillo', 'revoque', 'teja'].includes(k); t.wrapS = t.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
     if (k === 'cielo') { t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
     if (k.startsWith('luz')) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = aniso;
     R.tex[k] = t; listo();

@@ -13,9 +13,9 @@ const NIEBLA = /* glsl */`
   uniform vec3 uSol;
   vec3 niebla(vec3 c, vec3 mundo) {
     vec3 v = mundo - cameraPosition; float d = length(v); v /= d;
-    float f = 1. - exp(-max(d - 9., 0.) * .0118); f = min(f, .93) * mix(1., .62, smoothstep(2., 60., mundo.y));
+    float f = 1. - exp(-max(d - 14., 0.) * .0074 - max(d - 55., 0.) * .010); f = min(f, .90) * mix(1., .72, smoothstep(6., 60., mundo.y));      // cerca nada; en la calle del fondo un velo; el horizonte, silueta
     float s = pow(max(dot(v, uSol), 0.), 3.);
-    vec3 aire = mix(vec3(.66, .82, .93), vec3(1., .93, .80), s * .75 + .12);
+    vec3 aire = mix(vec3(.66, .84, .96), vec3(1., .93, .80), s * .70 + .14);
     return mix(c, aire, f);
   }`;
 const SOMBRA = /* glsl */`
@@ -30,13 +30,19 @@ const SOMBRA = /* glsl */`
   }`;
 const comunes = (...n) => Object.fromEntries(n.map(k => [k, U[k]]));
 
+// Datos por instancia: aLuz = sol abajo, sol arriba, altura de la pieza; aTinte = color propio.
+const INST_V = /* glsl */`attribute vec3 aLuz, aTinte; varying float vSol;
+  float solInst(mat4 inst, vec3 mundo) { return mix(aLuz.x, aLuz.y, smoothstep(0., 1., (mundo.y - inst[3].y) / aLuz.z)); }`;
 // ------------------------------------------------------------------ escenario
-export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico = false } = {}) {
-  const d = {}; if (mapa) d.CON_MAPA = 1; if (luz) d.CON_LUZ = 1; d['TIPO_' + tipo.toUpperCase()] = 1; if (dinamico) d.DINAMICO = 1;
+export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico = false, instancia = false } = {}) {
+  const d = {}; if (mapa) d.CON_MAPA = 1; if (luz) d.CON_LUZ = 1; d['TIPO_' + tipo.toUpperCase()] = 1; if (dinamico) d.DINAMICO = 1; if (instancia) d.CON_INST = 1;
   return new THREE.ShaderMaterial({
     defines: d, uniforms: { ...comunes('uSol', 'uTiempo', 'uSombraTex', 'uSombraMat', 'uSombraPx'), uMapa: { value: mapa }, uLuz: { value: luz } },
     vertexShader: /* glsl */`
       attribute vec3 color; attribute vec2 uv1; varying vec2 vUv, vUv1; varying vec3 vCol, vN, vM;
+      #ifdef CON_INST
+        ${INST_V}
+      #endif
       void main() {
         vUv = uv; vUv1 = uv1; vCol = color;
         #ifdef USE_INSTANCING
@@ -45,8 +51,14 @@ export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico 
           mat4 m = modelMatrix;
         #endif
         vN = normalize(mat3(m) * normal); vec4 w = m * vec4(position, 1.); vM = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+        #ifdef CON_INST
+          vSol = solInst(instanceMatrix, w.xyz); vCol *= aTinte;
+        #endif
       }`,
     fragmentShader: /* glsl */`
+      #ifdef CON_INST
+        varying float vSol;
+      #endif
       uniform sampler2D uMapa, uLuz; uniform float uTiempo; varying vec2 vUv, vUv1; varying vec3 vCol, vN, vM;
       ${NIEBLA} ${SOMBRA}
       void main() {
@@ -63,10 +75,16 @@ export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico 
         #else
           float nl = max(dot(N, uSol), 0.); float sol = smoothstep(.02, .10, nl); float ao = .80 + .20 * N.y; float reb = .22;
         #endif
+        #ifdef CON_INST
+          sol *= vSol;
+        #endif
         sol *= sombraDin(vM, .0022);
         // sombra fría y luminosa, sol cálido; el rebote templa las zonas cerradas
         vec3 amb = mix(vec3(.36, .37, .56), vec3(.60, .65, .86), smoothstep(.05, .95, ao));
-        vec3 c = base * (amb + vec3(.56, .46, .22) * sol * (.86 + .22 * smoothstep(.35, .95, nl)) + vec3(.42, .30, .20) * reb * (1. - .5 * sol));
+        vec3 c = base * (amb + vec3(.60, .46, .19) * sol * (.86 + .22 * smoothstep(.35, .95, nl)) + vec3(.42, .30, .20) * reb * (1. - .5 * sol));
+        #ifdef CON_LUZ
+          c *= mix(vec3(.70, .66, .80), vec3(1.), smoothstep(.10, .55, ao));         // sombra de contacto: también se nota a pleno sol
+        #endif
         c = mix(c, c * c * 1.12, .16 * (1. - sol));                 // sombras un punto más saturadas
         #ifdef TIPO_VIDRIO
           vec3 r = reflect(-V, N); vec3 ci = mix(vec3(.84, .92, .94), vec3(.33, .58, .82), smoothstep(-.05, .55, r.y));
@@ -78,29 +96,46 @@ export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico 
           c = vCol * (.90 + .16 * sol);
         #endif
         #ifdef TIPO_LEJOS
-          vec2 q = vUv / vec2(1.9, 3.1); vec2 f = fract(q); float h = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5); float v = step(.25, f.x) * step(f.x, .75) * step(.28, f.y) * step(f.y, .78) * step(abs(N.y), .5);
-          c = vCol * mix(vec3(.62, .66, .86), vec3(1.10, 1.02, .92), smoothstep(-.05, .12, dot(N, uSol))); c = mix(c, c * vec3(.62, .74, .88), v * (.5 + .3 * h));
+          vec2 q = vUv / vec2(2.1, 3.1); vec2 f = fract(q); float h = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5); float v = step(.25, f.x) * step(f.x, .75) * step(.28, f.y) * step(f.y, .78) * step(abs(N.y), .5);
+          c = vCol * mix(vec3(.58, .64, .88), vec3(1.10, 1.02, .90), smoothstep(-.05, .12, dot(N, uSol))); c = mix(c, c * vec3(.62, .74, .88), v * (.5 + .3 * h));
         #endif
         gl_FragColor = vec4(niebla(c, vM), 1.);
       }`,
   });
 }
-export function matFollaje(mapa) {
+export function matFollaje(mapa, instancia = false) {
   return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { ...comunes('uSol', 'uTiempo', 'uOnda', 'uSombraTex', 'uSombraMat', 'uSombraPx'), uMapa: { value: mapa } },
+    side: THREE.DoubleSide, defines: instancia ? { CON_INST: 1 } : {}, uniforms: { ...comunes('uSol', 'uTiempo', 'uOnda', 'uSombraTex', 'uSombraMat', 'uSombraPx'), uMapa: { value: mapa } },
     vertexShader: /* glsl */`
       attribute vec4 color; uniform float uTiempo; uniform vec4 uOnda; varying vec2 vUv; varying vec4 vCol; varying vec3 vN, vM;
+      #ifdef CON_INST
+        ${INST_V}
+      #endif
       void main() {
-        vUv = uv; vCol = color; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.);
+        #ifdef USE_INSTANCING
+          mat4 m = modelMatrix * instanceMatrix;
+        #else
+          mat4 m = modelMatrix;
+        #endif
+        vUv = uv; vCol = color; vN = normalize(mat3(m) * normal); vec4 w = m * vec4(position, 1.);
+        #ifdef CON_INST
+          vSol = solInst(instanceMatrix, w.xyz); vCol.rgb *= aTinte;
+        #endif
         float a = smoothstep(.2, 5., w.y); float f = uTiempo * 1.3 + w.x * .55 + w.z * .4; w.xyz += vec3(sin(f) * .05 + sin(f * 2.7 + w.y * 2.) * .022, sin(f * 1.9 + w.x) * .018, cos(f * .9) * .04) * (.25 + a);
         vec2 d = w.xz - uOnda.xy; float l = length(d); w.xz += d / max(l, .1) * uOnda.w * exp(-pow((l - uOnda.z) / 1.6, 2.)) * (.3 + a) * .55;     // la onda expansiva sacude las copas
         vM = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uMapa; varying vec2 vUv; varying vec4 vCol; varying vec3 vN, vM; ${NIEBLA} ${SOMBRA}
+      #ifdef CON_INST
+        varying float vSol;
+      #endif
       void main() {
         vec4 t = texture2D(uMapa, vUv); if (t.a < .48) discard; vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vM);
         float s = dot(N, uSol) * .55 + .45 + (t.r - .8) * .55; s *= mix(.55, 1., vCol.a);
+        #ifdef CON_INST
+          s *= mix(.55, 1., vSol);
+        #endif
         vec3 b = vCol.rgb; vec3 c = b * vec3(.40, .45, .68); c = mix(c, b * vec3(.70, .74, .84), smoothstep(.30, .34, s)); c = mix(c, b * vec3(1.10, 1.06, .92), smoothstep(.50, .55, s)); c = mix(c, b * vec3(1.26, 1.20, .96) + .045, smoothstep(.76, .80, s));
         c += vec3(.20, .17, .05) * smoothstep(.72, .95, 1. - abs(dot(N, V))) * smoothstep(.1, .6, dot(-V, uSol) * .5 + .5) * .6;       // borde translúcido
         gl_FragColor = vec4(niebla(c, vM), 1.);
@@ -203,3 +238,7 @@ export const matProfundidad = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
     vPos = (instanceMatrix * vec4(vPos, 1.)).xyz;
   #endif
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vPos, 1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }`, colorWrite: false });
+/** Mancha suave bajo los objetos móviles: los asienta en el suelo aunque estén a la sombra. */
+export const matContacto = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  vertexShader: /* glsl */`attribute float aFuerza; varying vec2 vP; varying float vF; void main() { vP = position.xz * 2.; vF = aFuerza; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }`,
+  fragmentShader: /* glsl */`varying vec2 vP; varying float vF; void main() { float k = 1. - smoothstep(.15, 1., length(vP)); gl_FragColor = vec4(mix(vec3(1.), vec3(.42, .38, .56), k * vF), 1.); }` });
