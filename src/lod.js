@@ -9,6 +9,8 @@ export async function reducir(g, { medio = .68, sombra = .22 } = {}) {
   await MS.ready; const I = new Uint32Array(g.index.array), P = plano(g.attributes.position), N = plano(g.attributes.normal, 3), m = MS.simplifyWithAttributes(I, P, 3, N, 3, [.4, .4, .4], null, Math.floor(I.length * medio / 3) * 3, .02, ['Permissive'])[0], r = MS.generatePositionRemap(P, 3), s = MS.simplify(I.map(i => r[i]), P, 3, Math.floor(I.length * sombra / 3) * 3, .05)[0];
   return { medio: compartir(g, m), sombra: compartir(g, s) };
 }
+/** Menos triángulos en una pieza pequeña, sin romper las costuras de la textura. Solo después de reducir(). */
+export function aligerar(g, k) { const I = new Uint32Array(g.index.array); g.setIndex(new THREE.BufferAttribute(MS.simplifyWithAttributes(I, plano(g.attributes.position), 3, plano(g.attributes.uv), 2, [2, 2], null, Math.floor(I.length * k / 3) * 3, .03)[0], 1)); return g; }
 /** Parte una malla estática en sectores para que la cámara descarte lo que no se ve. */
 export function sectores(malla, paso = 3) {
   const g = malla.geometry, I = g.index.array, p = g.attributes.position, m = malla.matrixWorld, v = new THREE.Vector3(), G = new Map();
