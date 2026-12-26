@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
+import { Terreno } from './terreno.js';
+import { cargarCapas } from './modulos.js';
+
 const RUTA = new URL('../assets/', import.meta.url);
 export const url = (n, version = '') => (globalThis.SUPERFUERZA_RECURSOS?.[n]) ?? new URL(n + version, RUTA).href;
 export async function cargarTodo(renderer, progreso) {
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader(); let n = 0;
   const TEX = ['adoquin', 'acera', 'asfalto', 'ladrillo', 'revoque', 'mosaico', 'letreros', 'teja', 'hojas', 'luz_suelo', 'luz_edificios', 'cielo', 'humo', 'grieta'];
-  const total = TEX.length + 4, listo = v => { progreso(++n / total); return v; }, R = { tex: {} };
+  const total = TEX.length + 7, listo = v => { progreso(++n / total); return v; }, R = { tex: {} };
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const textura = async k => {
     const t = await tl.loadAsync(url(k + '.webp')); t.colorSpace = THREE.NoColorSpace; t.flipY = k === 'cielo';
@@ -18,6 +21,7 @@ export async function cargarTodo(renderer, progreso) {
     R.tex[k] = t; listo();
   };
   const [h, p, o, j] = await Promise.all([gltf.loadAsync(url('heroe.glb', '?v=3')).then(listo), gltf.loadAsync(url('plaza.glb')).then(listo), gltf.loadAsync(url('objetos.glb')).then(listo), fetch(url('plaza.json')).then(r => r.json()).then(listo), ...TEX.map(textura)]);
+  R.gltf = gltf; R.mundo = await fetch(url('mundo/mundo.json')).then(r => r.json()).then(listo); [R.terreno] = await Promise.all([Terreno.cargar(renderer, R, url).then(listo), cargarCapas(renderer, url, R.tex.hojas).then(listo)]);
   R.heroe = h; R.plaza = p; R.objetos = o; R.datos = j;
   // mapa de sol en memoria de CPU: se consulta en cada paso del héroe
   const im = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url('mapa_sol.png'); }), c = document.createElement('canvas'); c.width = im.width; c.height = im.height;

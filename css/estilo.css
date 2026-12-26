@@ -23,6 +23,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #ajustes label { display: flex; justify-content: space-between; }
 #ajustes input { width: 100%; height: 32px; accent-color: var(--coral); touch-action: none; }
 #ajustes button { min-height: 44px; border: 0; border-radius: 12px; background: rgb(243 228 198 / .14); color: var(--crema); font: inherit; }
+#ajustes select { min-height: 44px; border: 0; border-radius: 12px; padding: 0 12px; background: rgb(243 228 198 / .14); color: var(--crema); font: inherit; touch-action: manipulation; } #ajustes option { color: #17323c; }
+#zona { position: fixed; left: 50%; top: calc(18px + env(safe-area-inset-top)); transform: translateX(-50%); max-width: 60vw; text-align: center; font-size: clamp(18px, 4.4vw, 28px); font-weight: 900; letter-spacing: .04em; color: #fff8e8; text-shadow: 0 2px 0 #17424d, 0 0 14px rgb(23 66 77 / .8); opacity: 0; pointer-events: none; }
+#zona.ver { animation: zona 3.4s ease both; } @keyframes zona { 0% { opacity: 0; } 12%, 70% { opacity: 1; } 100% { opacity: 0; } }
 #barra { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); display: flex; gap: 8px; align-items: center; }
 #barra button, #aviso button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: rgb(23 50 60 / .72); color: var(--crema); font: inherit; }
 button:focus-visible { outline: 3px solid #f0b44c; outline-offset: 3px; }

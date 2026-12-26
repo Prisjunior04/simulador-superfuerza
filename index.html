@@ -23,9 +23,12 @@
 <div id="ajustes" hidden>
   <label for="sens">Sensibilidad de cámara <output id="sens-valor">100 %</output></label>
   <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="1">
+  <label for="ir">Ir a</label>
+  <select id="ir"><option value="">Elige una zona</option></select>
   <button id="calidad" type="button">Calidad: Alta</button>
   <button id="sonido" type="button" aria-pressed="true">Sonido: Sí</button>
 </div>
+<div id="zona" role="status"></div>
 <div id="aviso" role="status" hidden></div>
 <div id="carga"><strong>SIMULADOR<br>SUPERFUERZA</strong><div class="riel"><i></i></div><span>Cargando la plaza</span></div>
 <script type="module" src="src/main.js"></script>

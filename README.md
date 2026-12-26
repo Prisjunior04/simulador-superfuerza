@@ -1,4 +1,4 @@
-# Simulador Superfuerza · Etapa 2: movimiento y superfuerza
+# Simulador Superfuerza · Etapa 3: mundo abierto
 
 Demo jugable para navegador móvil hecha con HTML, JavaScript y Three.js (WebGL 2). No necesita compilación.
 
@@ -25,6 +25,17 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 - **Ajustes**: sensibilidad de la cámara (se recuerda), sonido y **Calidad**: Alta, Rendimiento o Ligera. El juego nunca la baja solo; si va por debajo de 40 FPS durante unos segundos, lo sugiere.
 - `?fps=1` muestra FPS, llamadas de dibujo, triángulos y piezas instanciadas visibles. `?calidad=rendimiento` (o `ligera`) fuerza el perfil.
 
+- **Ajustes → Ir a** lleva a cualquier zona. También por dirección: `?ir=Puerto de Carga`.
+
+## Mundo abierto
+
+Un mapa continuo de 4 × 4 km que empieza en la plaza: casco antiguo, ensanche, centro financiero, barrio residencial, parque, paseo marítimo y playa, puerto, zona industrial al otro lado del río (tres puentes), campo de entrenamiento, bosque con lago, sierra con carretera hasta el observatorio, cabo con faro y colinas con molinos. 3 642 edificios y unos 23 500 árboles.
+
+- Se puede andar por calles, laderas, puentes, rampas y azoteas. Al salir de un borde se cae. Con superfuerza se trepan pendientes mucho mayores y, a la carrera, se corre sobre el agua; si te paras en agua honda, vuelves al último suelo firme.
+- El mapa se divide en sectores de 256 m que se cargan según la posición y la velocidad y se montan repartidos en varios fotogramas. Lo no cargado sigue viéndose como silueta.
+- Los perfiles de calidad cambian radio de carga, detalle, hierba y sombras (`src/calidad.js`).
+- `mundo.entidades(x, z, radio)` devuelve las piezas con choque alrededor de un punto: es el enganche previsto para la destrucción, que aún no existe.
+
 ## Archivos
 
 ```
@@ -37,8 +48,13 @@ src/pies.js                 pies clavados al suelo y ajuste a los bordillos
 src/golpe.js                tiempos del puñetazo (anticipación, salida, impacto, pausa)
 src/efectos.js              humo, ondas, trazos, grietas, escombros (reservas fijas)
 src/objetos.js              bloques, cajas, barriles y conos: empuje y rotura
+src/mundo.js                sectores, nivel de detalle, consultas de suelo y de sol
+src/terreno.js              relieve, mar, lago e hierba
+src/modulos.js, mundo_mat.js  biblioteca de módulos instanciados y sus materiales
+src/colision.js             cajas, tejados, rampas y círculos en una rejilla
+src/sombra_mundo.js         sombras fijas del mundo, cerca y lejos
 src/escena.js, lod.js       plaza, sombra, colisiones, mallas ligeras
-src/instancias.js           árboles, farolas, bancos, edificios de fondo y torres: instancias, recorte por cámara y nivel de detalle
+src/instancias.js           árboles, farolas, bancos, y demás piezas de la plaza: instancias, recorte por cámara y nivel de detalle
 src/contacto.js             sombra de contacto del héroe y de los objetos móviles
 src/camara.js, controles.js, sonido.js, calidad.js, recursos.js
 assets/                     GLB, texturas y luz precalculada que usa el juego
@@ -53,7 +69,7 @@ vendor/                     Three.js 0.188 incluido, sin depender de internet
 ```bash
 pip install bpy pillow scipy          # Blender como módulo de Python
 cd herramientas && npm install # compresor de GLB
-cd ../blender && ./construir.sh       # o:  ./construir.sh heroe  /  ./construir.sh plaza
+cd ../blender && ./construir.sh       # o:  ./construir.sh heroe  /  ./construir.sh plaza  /  ./construir.sh mundo
 ```
 
 Con Blender de escritorio: `blender -b -P 01_heroe.py`, luego 02 y 03 en orden (instalar antes `pillow` y `scipy` en su Python).
@@ -71,6 +87,11 @@ Si retocas `heroe.blend` a mano, exporta a GLB con las pistas NLA y pásalo por 
 | `05_plaza.py` | Ciudad, piezas repetidas, horneado de luz, objetos rompibles. Unos 7 minutos con 4 núcleos; `--rapido` para iterar en 1 |
 | `06_efectos.py` | Humo y grietas |
 | `07_reexportar_plaza.py` | Exporta la plaza desde el .blend sin rehornear la luz (después, comprimir) |
+| `09_modulos.py` | Más de cien módulos del mundo con niveles de detalle y choques. Acepta nombres de paquete (`09_modulos.py centro casas`) |
+| `10_texturas_mundo.py` | Texturas por capas y detalle del terreno |
+| `11_mundo.py` | Relieve, carreteras, manzanas, vegetación y sectores. `--vista` dibuja `datos/vista.png` |
+
+Los `modulos_*.blend` se abren directamente. Tras `09`, hay que comprimir los GLB (lo hace `construir.sh mundo`).
 
 ## Animaciones
 

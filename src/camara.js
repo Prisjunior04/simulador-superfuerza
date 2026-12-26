@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 const O = new THREE.Vector3(), D = new THREE.Vector3(), R = new THREE.Vector3();
 export class Camara {
-  constructor() { this.c = new THREE.PerspectiveCamera(46, 1, .12, 420); this.az = 0; this.el = .12; this.foco = new THREE.Vector3(0, 1.4, 0); this.dist = 4.9; this.temblor = 0; this.empuje = 0; this.zoom = 0; this.dir = new THREE.Vector3(); this.t = 0; this.quieto = 9; this.rapida = 0; this.alta = 0; }
+  constructor() { this.c = new THREE.PerspectiveCamera(46, 1, .16, 7500); this.az = 0; this.el = .12; this.foco = new THREE.Vector3(0, 1.4, 0); this.dist = 4.9; this.temblor = 0; this.empuje = 0; this.zoom = 0; this.dir = new THREE.Vector3(); this.t = 0; this.quieto = 9; this.rapida = 0; this.alta = 0; }
   medida(w, h) { this.c.aspect = w / h; this.vert = h > w; this.base = this.vert ? 58 : 44; this.c.updateProjectionMatrix(); }
   impacto(dir, f = 1) { this.temblor = Math.max(this.temblor, .85 * f); this.empuje = 1; this.dir.copy(dir); }
   /** Aterrizaje: baja un instante y tiembla poco; f = 0..1. */
@@ -14,10 +14,12 @@ export class Camara {
     const k = 1 - Math.exp(-(11 + 5 * this.rapida) * dt); this.foco.x += (p.x - this.foco.x) * k; this.foco.z += (p.z - this.foco.z) * k; this.foco.y += (p.y + 1.36 - this.foco.y) * (1 - Math.exp(-(7 + 9 * this.alta) * dt));
     this.zoom += (carga - this.zoom) * (1 - Math.exp(-9 * dt)); this.empuje *= Math.exp(-6.5 * dt); this.temblor *= Math.exp(-7.5 * dt); this.t += dt;
     const ce = Math.cos(this.el), quiereD = this.dist * (this.vert ? 1.04 : 1) - this.zoom * .75 + this.empuje * .9 + this.rapida * .7 + this.alta * 1.9; D.set(Math.sin(this.az) * ce, Math.sin(this.el), Math.cos(this.az) * ce); R.set(Math.cos(this.az), 0, -Math.sin(this.az)); O.copy(this.foco).addScaledVector(R, this.vert ? .22 : .50); escena.chocar(O, .30, true, O.y);      // el hombro tampoco entra en la pared
-    let d = quiereD; for (let i = 1; i <= 12; i++) { const e = quiereD * i / 12; V.copy(O).addScaledVector(D, e); if (escena.chocar(V, .28, true, V.y)) { let a = quiereD * (i - 1) / 12, b = e; for (let q = 0; q < 4; q++) { const c = (a + b) / 2; V.copy(O).addScaledVector(D, c); if (escena.chocar(V, .28, true, V.y)) b = c; else a = c; } d = a; break; } } this.dReal = (this.dReal ?? d) + (d - (this.dReal ?? d)) * (d < (this.dReal ?? d) ? 1 - Math.exp(-55 * dt) : 1 - Math.exp(-5 * dt));
-    const c = this.c; const cerca = Math.min(this.dReal, d + .25); c.position.copy(O).addScaledVector(D, Math.max(.35, cerca)); c.position.y = Math.max(c.position.y, .42) + Math.max(0, 1.9 - cerca) * .75;      // arrinconada, sube y mira desde arriba
+    let d = quiereD; for (let i = 1; i <= 12; i++) { const e = quiereD * i / 12; V.copy(O).addScaledVector(D, e); if (tapa(escena, V)) { let a = quiereD * (i - 1) / 12, b = e; for (let q = 0; q < 4; q++) { const c = (a + b) / 2; V.copy(O).addScaledVector(D, c); if (tapa(escena, V)) b = c; else a = c; } d = a; break; } } this.dReal = (this.dReal ?? d) + (d - (this.dReal ?? d)) * (d < (this.dReal ?? d) ? 1 - Math.exp(-55 * dt) : 1 - Math.exp(-5 * dt));
+    const c = this.c; const cerca = Math.min(this.dReal, d + .25); c.position.copy(O).addScaledVector(D, Math.max(.35, cerca)); c.position.y = Math.max(c.position.y, escena.altura(c.position.x, c.position.z, c.position.y) + .28) + Math.max(0, 1.9 - cerca) * .75; escena.chocar(c.position, .2, true, c.position.y);      // arrinconada, sube y mira desde arriba
     const s = this.temblor * this.temblor, t = this.t; c.position.x += Math.sin(t * 71) * .11 * s; c.position.y += Math.sin(t * 83 + 1) * .13 * s; c.lookAt(V.copy(O).addScaledVector(this.dir, this.empuje * .22)); c.rotation.z += Math.sin(t * 62 + 2) * .020 * s;
     const f = this.base - this.zoom * 3.5 + this.empuje * 7.5 + this.rapida * 13; if (Math.abs(f - c.fov) > .01) { c.fov = f; c.updateProjectionMatrix(); } c.updateMatrixWorld();
   }
 }
 const V = new THREE.Vector3();
+/** Pared o ladera entre el héroe y la cámara. */
+const tapa = (e, v) => e.mundo.terreno.altura(v.x, v.z) > v.y + .9 || e.chocar(v, .28, true, v.y);

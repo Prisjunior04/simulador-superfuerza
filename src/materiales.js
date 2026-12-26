@@ -8,17 +8,18 @@ export const U = {                      // uniforms compartidos por todos los ma
   uSombraTex: { value: null }, uSombraMat: { value: new THREE.Matrix4() }, uSombraPx: { value: 1 / 1024 },
   uOnda: { value: new THREE.Vector4(0, 0, 0, 0) },       // centro y radio de la onda (mueve follaje)
   uResol: { value: new THREE.Vector2(1, 1) },
+  uMunTex1: { value: null }, uMunTex2: { value: null }, uMunMat1: { value: new THREE.Matrix4() }, uMunMat2: { value: new THREE.Matrix4() },      // sombra fija del mundo: de cerca y de lejos
 };
-const NIEBLA = /* glsl */`
+export const NIEBLA = /* glsl */`
   uniform vec3 uSol;
   vec3 niebla(vec3 c, vec3 mundo) {
     vec3 v = mundo - cameraPosition; float d = length(v); v /= d;
-    float f = 1. - exp(-max(d - 14., 0.) * .0074 - max(d - 55., 0.) * .010); f = min(f, .90) * mix(1., .72, smoothstep(6., 60., mundo.y));      // cerca nada; en la calle del fondo un velo; el horizonte, silueta
+    float f = .34 * (1. - exp(-max(d - 14., 0.) * .0105)) + .54 * (1. - exp(-d * .00062)); f *= mix(1., .62, smoothstep(30., 420., mundo.y));      // de cerca nada; al fondo de la calle un velo; las montañas, silueta azul
     float s = pow(max(dot(v, uSol), 0.), 3.);
     vec3 aire = mix(vec3(.66, .84, .96), vec3(1., .93, .80), s * .70 + .14);
     return mix(c, aire, f);
   }`;
-const SOMBRA = /* glsl */`
+export const SOMBRA = /* glsl */`
   uniform sampler2D uSombraTex; uniform mat4 uSombraMat; uniform float uSombraPx;
   float sombraDin(vec3 mundo, float sesgo) {
     vec4 p = uSombraMat * vec4(mundo, 1.); vec3 q = p.xyz * .5 + .5;
@@ -28,7 +29,7 @@ const SOMBRA = /* glsl */`
     vec4 s = vec4(step(z, texture2D(uSombraTex, b).r), step(z, texture2D(uSombraTex, b + vec2(uSombraPx, 0.)).r), step(z, texture2D(uSombraTex, b + vec2(0., uSombraPx)).r), step(z, texture2D(uSombraTex, b + vec2(uSombraPx)).r));
     return mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y);
   }`;
-const comunes = (...n) => Object.fromEntries(n.map(k => [k, U[k]]));
+export const comunes = (...n) => Object.fromEntries(n.map(k => [k, U[k]]));
 
 // Datos por instancia: aLuz = sol abajo, sol arriba, altura de la pieza; aTinte = color propio.
 const INST_V = /* glsl */`attribute vec3 aLuz, aTinte; varying float vSol;

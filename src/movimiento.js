@@ -1,6 +1,7 @@
 // Movimiento del héroe: aceleración, giro, gravedad, colisiones, y qué animación toca en cada momento.
 // Todo avanza con el tiempo transcurrido: a 30, 60 o 120 FPS se recorre y se salta lo mismo.
 import * as THREE from 'three';
+import { ESCALON } from './colision.js';
 
 export const GRAVEDAD = 20;                                  // la misma para el héroe y los objetos
 const V_CAMINAR = 1.6, V_CORRER = 5.8, FRENADA = 13;         // V_CORRER y FRENADA son las de blender/poses.py
@@ -15,23 +16,26 @@ const lim = THREE.MathUtils.clamp, suave = THREE.MathUtils.smoothstep, vuelta = 
 
 export class Movimiento {
   constructor(a) {
-    this.a = a; this.v = 0; this.ac = 0; this.w = 0; this.vy = 0; this.rapidez = 0; this.fase = 0; this.faseGiro = 0; this.ladeo = 0; this.modo = 'suelo'; this.t = 0; this.pedido = 0; this.golpeSuelo = 0; this.pisada = 0; this.sentido = 1; this.carrera = this.fuerza = this.gigante = this.duro = false; this.v0 = V_SALTO; this.despegue = this.aterrizaje = 0;
+    this.a = a; this.v = 0; this.ac = 0; this.w = 0; this.vy = 0; this.rapidez = 0; this.fase = 0; this.faseGiro = 0; this.ladeo = 0; this.modo = 'suelo'; this.t = 0; this.pedido = 0; this.golpeSuelo = 0; this.pisada = 0; this.sentido = 1; this.carrera = this.fuerza = this.gigante = this.duro = false; this.origen = 0; this.sueloAnt = null; this.hundido = 0; this.sobreAgua = this.chapuzon = false; this.firme = new THREE.Vector3(0, .16, 2.2); this.tFirme = 0; this.v0 = V_SALTO; this.despegue = this.aterrizaje = 0;
     this.peso = {}; this.dur = {}; for (const n of ['reposo', 'caminar', 'trotar', 'correr', 'correr_extremo', 'derrapar', 'girar_izq', 'girar_der', ...UNICOS]) { const c = a[n]; this.dur[n] = c.getClip().duration; this.peso[n] = n === 'reposo' ? 1 : 0; c.play(); if (n !== 'reposo') c.timeScale = 0; if (UNICOS.includes(n)) { c.setLoop(THREE.LoopOnce); c.clampWhenFinished = true; } c.setEffectiveWeight(this.peso[n]); }
     this.meta = { ...this.peso };
   }
   get enSuelo() { return this.modo !== 'aire' && this.modo !== 'prepara'; }
   /** Un salto por pulsación: el pedido caduca enseguida, así que mantener el botón no repite. */
   pedirSalto() { this.pedido = .12; }
+  /** Tras un viaje o una caída al agua: de pie y quieto en p. */
+  recolocar(p) { this.v = this.vy = this.ac = this.rapidez = this.hundido = 0; this.sueloAnt = null; this.firme.copy(p); this.#pasa('suelo'); }
   #pasa(m) { this.modo = m; this.t = 0; }
 
   mover(h, dt, quiere, m, escena, objetos) {
-    const p = h.raiz.position; this.pisada = this.despegue = this.aterrizaje = 0; this.pedido -= dt; const x0 = p.x, z0 = p.z;
+    const p = h.raiz.position; this.pisada = this.despegue = this.aterrizaje = 0; this.chapuzon = false; this.pedido -= dt; const x0 = p.x, z0 = p.z;
     const n = Math.max(1, Math.ceil(dt / PASO_FISICA - 1e-6)), d = dt / n; for (let i = 0; i < n && d > 0; i++) this.#paso(h, d, quiere, m, escena, objetos, p);
     // rapidez real: contra una pared las piernas no siguen corriendo
     if (dt > 1e-4) { const r = ((p.x - x0) * Math.sin(h.rumbo) + (p.z - z0) * Math.cos(h.rumbo)) / dt; this.rapidez += (lim(r, 0, this.v + .01) - this.rapidez) * (1 - Math.exp(-22 * dt)); if (r < this.v - .4 && this.enSuelo) this.v = Math.max(0, this.v + (Math.max(r, 0) - this.v) * (1 - Math.exp(-14 * dt))); }
   }
   #paso(h, dt, quiere, m, escena, objetos, p) {
-    this.t += dt; const mueve = m > .08 && !h.ocupado, dif = mueve ? vuelta(Math.atan2(quiere.x, quiere.z) - h.rumbo) : 0, ad = Math.abs(dif);
+    if (this.hundido > 0) return this.#hundir(dt, p, escena);
+    this.t += dt; escena.ref = p.y; const mueve = m > .08 && !h.ocupado, dif = mueve ? vuelta(Math.atan2(quiere.x, quiere.z) - h.rumbo) : 0, ad = Math.abs(dif);
     let vm = !mueve ? 0 : this.carrera ? (this.fuerza ? V_EXTREMA : V_ESPRINT) : m < .55 ? V_CAMINAR : V_CAMINAR + (m - .55) / .45 * (V_CORRER - V_CAMINAR), wm = 0;
     // ---- cambios de estado
     const M = this.modo;
@@ -63,21 +67,39 @@ export class Movimiento {
       if (E === 'gira') vm = 0; else if (E === 'prepara') vm = this.v * (this.gigante ? .9 : .97); else { if (E === 'aterriza') vm = this.duro ? (this.t < .36 ? 0 : vm) : this.t < .14 ? this.v * .9 : vm; vm *= 1 - .62 * suave(ad, .35, 1.7); }
       const am = h.ocupado ? -this.v * 13 : lim((vm - this.v) * 9, this.v > 8 ? -18 : -11, this.v < V_CAMINAR ? 9.5 : this.fuerza ? 15 : 12); this.ac += (am - this.ac) * (1 - Math.exp(-(am < this.ac ? 30 : 16) * dt)); const va = this.v; this.v = Math.max(0, this.v + this.ac * dt); if ((va - vm) * (this.v - vm) < 0) { this.v = vm; this.ac = 0; }
     }
-    p.x += Math.sin(h.rumbo) * this.v * dt; p.z += Math.cos(h.rumbo) * this.v * dt; const y = E === 'aire' ? p.y : -9; objetos.chocar(p, .34, y); escena.chocar(p, RADIO, false, y);      // los muros mandan siempre
+    const ax = p.x, az = p.z; p.x += Math.sin(h.rumbo) * this.v * dt; p.z += Math.cos(h.rumbo) * this.v * dt; objetos.chocar(p, .34, p.y); escena.chocar(p, RADIO);      // los muros mandan siempre
+    if (E === 'aire') { const f = escena.sube - p.y; if (f > ESCALON && f < 1.35 && this.v > 1 && this.vy < 7) this.vy = Math.max(this.vy, Math.sqrt(2 * GRAVEDAD * (f + .12))); }      // casi llega al borde: un último impulso y sube
+    else this.#ladera(p, ax, az, escena);
     // ---- vertical: gravedad con integración exacta; el suelo es el límite
-    const suelo = escena.altura(p.x, p.z);
+    let suelo = escena.altura(p.x, p.z, p.y), origen = escena.origen; const agua = escena.mundo.terreno.nivelAgua(p.x, p.z); this.sobreAgua = false;
+    if (suelo < agua - 1.05) {      // agua honda: a la carrera de superfuerza se corre por encima; si no, se hunde
+      if (this.v > 8.5 && (E !== 'aire' || p.y > agua - .6)) { suelo = agua; origen = 9; this.sobreAgua = true; } else if (p.y <= agua - .1) { this.chapuzon = true; this.hundido = 1e-3; return; }
+    }
+    if (E !== 'aire') {      // el suelo baja de golpe (borde de azotea, barranco): a caer
+      const baja = p.y - suelo; if (baja > .75 || this.v > 7 && this.sueloAnt !== null && origen === this.origen && (this.sueloAnt - suelo) / Math.max(1e-3, Math.hypot(p.x - ax, p.z - az)) > 1.5) { this.gigante = this.v > 8 || baja > 12; this.v0 = this.gigante ? V_GIGANTE : V_SALTO; this.vy = 0; this.sueloAnt = null; this.#pasa('aire'); return; }
+      if ((this.tFirme -= dt) < 0 && !this.sobreAgua && suelo > agua + .2) { this.tFirme = .4; if (escena.normal(p.x, p.z, S, .8).y > .85 && Math.abs(suelo - p.y) < .2) this.firme.set(p.x, suelo, p.z); }
+    }
     if (E === 'aire') {
       p.y += this.vy * dt - .5 * GRAVEDAD * dt * dt; this.vy -= GRAVEDAD * dt;
       if (this.vy < 0) this.#esquiva(p, dt, suelo, escena, objetos);
       if (this.vy <= 0 && p.y <= suelo) { this.golpeSuelo = -this.vy; p.y = suelo; this.vy = 0; this.aterrizaje = this.golpeSuelo; this.duro = this.golpeSuelo > CAIDA_DURA; this.v *= this.duro ? .35 : .86; this.fase = .97; this.#pasa('aterriza'); }
       else if (p.y < suelo) p.y = suelo;
-    } else p.y += (suelo - p.y) * (1 - Math.exp(-16 * dt));      // bordillos: 16 cm repartidos en el paso; los pies se ajustan en pies.js
+      this.sueloAnt = null;
+    } else { if (this.sueloAnt !== null && origen === this.origen) p.y += suelo - this.sueloAnt; this.sueloAnt = suelo; this.origen = origen; p.y += (suelo - p.y) * (1 - Math.exp(-16 * dt)); if (p.y < suelo - .2) p.y = suelo - .2; }      // la pendiente se sigue exacta; bordillos: 16 cm repartidos en el paso; los pies se ajustan en pies.js
   }
 
+  /** Una pared de roca no se sube andando: se resbala a lo largo de ella. Con superfuerza se trepa mucho más. */
+  #ladera(p, ax, az, escena) {
+    const dx = p.x - ax, dz = p.z - az, d = Math.hypot(dx, dz); if (d < 1e-4) return; const T = escena.mundo.terreno, a = T.altura(ax, az), tope = this.fuerza ? 2.4 : 1.15; if (Math.abs(escena.ref - a) > .8) return;
+    if ((T.altura(p.x, p.z) - a) / d <= tope) return; const e = .5, nx = T.altura(ax + e, az) - T.altura(ax - e, az), nz = T.altura(ax, az + e) - T.altura(ax, az - e), l = Math.hypot(nx, nz) || 1, k = Math.max(0, (dx * nx + dz * nz) / l); p.x = ax + dx - nx / l * k; p.z = az + dz - nz / l * k;
+    if ((T.altura(p.x, p.z) - a) / d > tope) { p.x = ax; p.z = az; } else escena.chocar(p, RADIO);
+  }
+  /** En agua honda se hunde un momento y vuelve al último suelo firme: nunca se queda atrapado. */
+  #hundir(dt, p, escena) { this.hundido += dt; this.v *= Math.exp(-6 * dt); this.modo = 'suelo'; p.y -= 1.9 * dt; if (this.hundido < .85) return; p.copy(this.firme); this.recolocar(p); escena.ref = p.y; this.vuelve = true; }
   /** Si va a caer sobre un obstáculo, se desvía poco a poco antes de tocarlo: nunca queda dentro ni salta de golpe. */
   #esquiva(p, dt, suelo, escena, objetos) {
     const falta = (this.vy + Math.sqrt(this.vy * this.vy + 2 * GRAVEDAD * Math.max(0, p.y - suelo))) / GRAVEDAD; if (falta > .8) return;
-    S.copy(p); objetos.chocar(S, .34); const fijo = escena.chocar(S, RADIO); if (S.x === p.x && S.z === p.z) return;
+    S.copy(p); objetos.chocar(S, .34); S.y = suelo; const fijo = escena.chocar(S, RADIO, false, suelo, true); if (S.x === p.x && S.z === p.z) return;
     const tope = fijo ? Math.min(5, escena.tope) : suelo + 1.1, resta = (this.vy + Math.sqrt(this.vy * this.vy + 2 * GRAVEDAD * Math.max(0, p.y - tope))) / GRAVEDAD, k = Math.min(1, dt / Math.max(dt, resta - .03));      // llega apartado justo antes de tocar su parte alta
     p.x += (S.x - p.x) * k; p.z += (S.z - p.z) * k;
   }

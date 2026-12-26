@@ -19,7 +19,7 @@ export class Pies {
       if (l.clavado) { const x = l.fijo.x - B.x, z = l.fijo.z - B.z; if (!apoya || Math.hypot(x, z) > SUELTA) l.clavado = false; else { l.dx = x; l.dz = z; } }
       if (!l.clavado) { l.dx *= k; l.dz *= k; }
       const vuelve = l.clavado || !libre ? 0 : Math.min(.05, Math.hypot(l.dx, l.dz) * .5) * (alto < .06 ? 1 : 0);
-      const y = aire ? 0 : escena.altura(B.x + l.dx, B.z + l.dz) - p.y + (p.y + alto - B.y) + vuelve; l.dy += (y - l.dy) * (1 - Math.exp(-(aire ? 14 : 30) * dt));
+      const y = aire || h.mov.hundido > 0 ? 0 : Math.max(-.42, Math.min(.42, escena.altura(B.x + l.dx, B.z + l.dz) - p.y)) + (p.y + alto - B.y) + vuelve; l.dy += (y - l.dy) * (1 - Math.exp(-(aire ? 14 : 30) * dt));
       if (Math.abs(l.dx) + Math.abs(l.dz) + Math.abs(l.dy) > .002) { l.q[0].copy(l.muslo.quaternion); l.q[1].copy(l.pant.quaternion); l.q[2].copy(l.pie.quaternion); l.toco = true; this.#pierna(l); }
     }
   }

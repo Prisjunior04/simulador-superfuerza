@@ -64,7 +64,7 @@ export class Heroe {
     this.pies.soltar(); this.mov.animar(dt, 1 - this.pGolpe); this.mixer.update(dt);
     this.raiz.rotation.y = this.rumbo; this.modelo.rotation.z = this.mov.ladeo; this.raiz.updateMatrixWorld(true); this.pies.actualizar(dt, escena);
     if (dt > 1e-5) { const n = dt > .02 ? 2 : 1; for (let i = 0; i < n; i++) for (const c of this.muelles) this.#muelle(c, Math.min(dt, .04) / n, t); }
-    this.#rostro(dt); this.enSol = lerp(this.enSol, escena.enSol(p.x, p.z), 10); this.mat.uniforms.uEnSol.value = this.enSol; this.matCara.uniforms.uEnSol.value = this.enSol; this.matCara.uniforms.uFrente.value.set(Math.sin(this.rumbo), .3, Math.cos(this.rumbo)).normalize();
+    this.#rostro(dt); this.enSol = lerp(this.enSol, escena.enSol(p.x, p.z, p.y), 10); this.mat.uniforms.uEnSol.value = this.enSol; this.matCara.uniforms.uEnSol.value = this.enSol; this.matCara.uniforms.uFrente.value.set(Math.sin(this.rumbo), .3, Math.cos(this.rumbo)).normalize();
   }
   puno(v) { return this.h.middle_01_r.getWorldPosition(v); }
 }
