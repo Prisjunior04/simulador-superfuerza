@@ -9,9 +9,20 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #golpe:active, #golpe.activa { transform: translateY(5px); box-shadow: 0 1px 0 rgb(80 20 14 / .55); }
 #golpe svg { width: 60px; height: 60px; fill: var(--crema); stroke: #7d2417; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
 #golpe path + path { fill: none; }
-#salto { position: fixed; right: calc(134px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 66px; height: 66px; border-radius: 50%; border: 3px solid var(--crema); background: rgb(23 66 77 / .78); touch-action: none; transition: transform .06s; }
-#salto.activa { transform: translateY(3px); }
-#salto svg { width: 34px; height: 34px; fill: none; stroke: var(--crema); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.accion { position: fixed; width: 66px; height: 66px; border-radius: 50%; border: 3px solid var(--crema); background: rgb(23 66 77 / .78); touch-action: none; transition: transform .06s, background .15s; }
+.accion.activa, .accion:active { transform: translateY(3px); }
+.accion svg { width: 34px; height: 34px; fill: none; stroke: var(--crema); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.accion.puesta { background: #f0b44c; } .accion.puesta svg { stroke: #17424d; }
+#salto { right: calc(134px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); }
+#carrera { right: calc(46px + env(safe-area-inset-right)); bottom: calc(144px + env(safe-area-inset-bottom)); }
+#fuerza { right: calc(46px + env(safe-area-inset-right)); bottom: calc(220px + env(safe-area-inset-bottom)); }
+#fuerza svg { fill: var(--crema); stroke-width: 3; } #fuerza.puesta svg { fill: #17424d; }
+@media (max-height: 380px) { #fuerza { right: calc(122px + env(safe-area-inset-right)); bottom: calc(112px + env(safe-area-inset-bottom)); } }
+#ajustes { position: fixed; top: calc(60px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); width: 250px; padding: 16px; border-radius: 16px; background: rgb(23 50 60 / .94); display: grid; gap: 12px; z-index: 2; touch-action: manipulation; }
+#ajustes[hidden] { display: none; }
+#ajustes label { display: flex; justify-content: space-between; }
+#ajustes input { width: 100%; height: 32px; accent-color: var(--coral); touch-action: none; }
+#ajustes button { min-height: 44px; border: 0; border-radius: 12px; background: rgb(243 228 198 / .14); color: var(--crema); font: inherit; }
 #barra { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); display: flex; gap: 8px; align-items: center; }
 #barra button, #aviso button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: rgb(23 50 60 / .72); color: var(--crema); font: inherit; }
 button:focus-visible { outline: 3px solid #f0b44c; outline-offset: 3px; }

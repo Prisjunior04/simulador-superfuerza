@@ -1,4 +1,4 @@
-# Simulador Superfuerza · Etapa 1: demo visual
+# Simulador Superfuerza · Etapa 2: movimiento y superfuerza
 
 Demo jugable para navegador móvil hecha con HTML, JavaScript y Three.js (WebGL 2). No necesita compilación.
 
@@ -17,10 +17,13 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 | Moverse | Arrastrar en la mitad izquierda (poco = caminar, mucho = correr) | WASD o flechas, Shift = caminar |
 | Cámara | Arrastrar en la mitad derecha | Arrastrar con el ratón |
 | Saltar | Botón de las flechas (un salto por toque) | K |
+| Carrera | Botón de doble flecha (se apaga sola al soltar el joystick) | E |
+| Superfuerza | Botón del rayo (encender y apagar) | Q |
 | Golpe | Botón del puño | Espacio o J |
 
-- Botón **Calidad**: Alta o Rendimiento. El juego nunca la baja solo; si va por debajo de 40 FPS durante unos segundos, lo sugiere.
-- `?fps=1` muestra FPS, llamadas de dibujo, triángulos y piezas instanciadas visibles. `?calidad=rendimiento` fuerza el perfil.
+- **Superfuerza**: con Carrera llega a 18 m/s; el salto sube unos 9 m, se dirige en el aire y cae con onda expansiva. Se puede apagar en cualquier momento.
+- **Ajustes**: sensibilidad de la cámara (se recuerda), sonido y **Calidad**: Alta, Rendimiento o Ligera. El juego nunca la baja solo; si va por debajo de 40 FPS durante unos segundos, lo sugiere.
+- `?fps=1` muestra FPS, llamadas de dibujo, triángulos y piezas instanciadas visibles. `?calidad=rendimiento` (o `ligera`) fuerza el perfil.
 
 ## Archivos
 
@@ -71,7 +74,7 @@ Si retocas `heroe.blend` a mano, exporta a GLB con las pistas NLA y pásalo por 
 
 ## Animaciones
 
-Reposo, caminar, trotar, correr, girar (izq./der.), frenar (izq./der.), salto (preparar, subir, caer, aterrizar) y golpe. Están en `heroe.blend` como pistas NLA y en `heroe.glb`.
+Reposo, caminar, trotar, correr, girar (izq./der.), frenar (izq./der.), salto (preparar, subir, caer, aterrizar), golpe y superfuerza: carrera extrema, derrape y salto gigante (preparar, subir, caer, aterrizar). Están en `heroe.blend` como pistas NLA y en `heroe.glb`.
 
 Para cambiarlas sin rehacer el modelo, edita `blender/poses.py` y ejecuta:
 

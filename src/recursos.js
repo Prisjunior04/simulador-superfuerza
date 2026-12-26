@@ -17,7 +17,7 @@ export async function cargarTodo(renderer, progreso) {
     if (k.startsWith('luz')) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = aniso;
     R.tex[k] = t; listo();
   };
-  const [h, p, o, j] = await Promise.all([gltf.loadAsync(url('heroe.glb', '?v=2')).then(listo), gltf.loadAsync(url('plaza.glb')).then(listo), gltf.loadAsync(url('objetos.glb')).then(listo), fetch(url('plaza.json')).then(r => r.json()).then(listo), ...TEX.map(textura)]);
+  const [h, p, o, j] = await Promise.all([gltf.loadAsync(url('heroe.glb', '?v=3')).then(listo), gltf.loadAsync(url('plaza.glb')).then(listo), gltf.loadAsync(url('objetos.glb')).then(listo), fetch(url('plaza.json')).then(r => r.json()).then(listo), ...TEX.map(textura)]);
   R.heroe = h; R.plaza = p; R.objetos = o; R.datos = j;
   // mapa de sol en memoria de CPU: se consulta en cada paso del héroe
   const im = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url('mapa_sol.png'); }), c = document.createElement('canvas'); c.width = im.width; c.height = im.height;

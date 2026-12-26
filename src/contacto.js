@@ -10,7 +10,8 @@ export class Contacto {
   }
   actualizar(escena, heroe) {
     let j = 0; const p = heroe.raiz.position, poner = (x, z, r, alto, k) => { const y = escena.altura(x, z), f = k * Math.max(0, 1 - Math.max(0, alto - y) / 1.1); if (f < .02) return; M.makeScale(r * 2, 1, r * 2).setPosition(x, y + .014, z); this.malla.setMatrixAt(j, M); this.f.array[j++] = f; };
-    poner(p.x, p.z, .52, p.y, .62); for (const o of this.objetos.lista) if (o.vida > 0) poner(o.p.x, o.p.z, o.d.r * 1.62, o.p.y - o.d.h, .85);
+    poner(p.x, p.z, .52, p.y, .62); if (heroe.mov.gigante && heroe.mov.modo === 'aire' && p.y > 1.4) poner(p.x, p.z, .75, 0, .5);      // en el salto gigante marca dónde caerá
+    for (const o of this.objetos.lista) if (o.vida > 0) poner(o.p.x, o.p.z, o.d.r * 1.62, o.p.y - o.d.h, .85);
     this.malla.count = j; this.malla.instanceMatrix.needsUpdate = this.f.needsUpdate = true;
   }
 }

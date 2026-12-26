@@ -1,7 +1,7 @@
 // Simulador Superfuerza · etapa 1: demo visual. Punto de entrada y bucle principal.
 import * as THREE from 'three';
 import { cargarTodo } from './recursos.js';
-import { PERFILES, perfilInicial, recordar } from './calidad.js';
+import { PERFILES, perfilInicial, recordar, sensibilidad, recordarSens } from './calidad.js';
 import { U } from './materiales.js';
 import { Escena } from './escena.js';
 import { reducir } from './lod.js';
@@ -26,26 +26,36 @@ async function iniciar() {
   let perfil = perfilInicial(), W = 0, H = 0; const bCal = $('#calidad'), bSon = $('#sonido');
   const medir = () => { W = innerWidth; H = innerHeight; const p = PERFILES[perfil], pr = Math.min(devicePixelRatio || 1, p.pixeles); renderer.setPixelRatio(pr); renderer.setSize(W, H, false); U.uResol.value.set(W * pr, H * pr); camara.medida(W, H); };
   const aplicar = n => { perfil = n; const p = PERFILES[n]; escena.calidad(p); fx.calidad(p); objetos.calidad(p); heroe.calidad(p); bCal.textContent = 'Calidad: ' + p.nombre; medir(); };
-  aplicar(perfil); addEventListener('resize', medir); bCal.onclick = () => { const n = perfil === 'alta' ? 'rendimiento' : 'alta'; aplicar(n); recordar(n); $('#aviso').hidden = true; bCal.blur(); }; bSon.onclick = () => { sonido.iniciar(); const s = sonido.alternar(); bSon.textContent = 'Sonido: ' + (s ? 'Sí' : 'No'); bSon.setAttribute('aria-pressed', s); bSon.blur(); };
+  aplicar(perfil); addEventListener('resize', medir); bCal.onclick = () => { const l = Object.keys(PERFILES), n = l[(l.indexOf(perfil) + 1) % l.length]; aplicar(n); recordar(n); $('#aviso').hidden = true; bCal.blur(); }; bSon.onclick = () => { sonido.iniciar(); const s = sonido.alternar(); bSon.textContent = 'Sonido: ' + (s ? 'Sí' : 'No'); bSon.setAttribute('aria-pressed', s); bSon.blur(); };
+  const bAj = $('#abrir'), panel = $('#ajustes'), rSens = $('#sens'), oSens = $('#sens-valor'), verSens = () => { oSens.textContent = Math.round(control.sens * 100) + ' %'; };
+  bAj.onclick = () => { panel.hidden = !panel.hidden; bAj.setAttribute('aria-expanded', !panel.hidden); bAj.blur(); }; control.sens = sensibilidad(); rSens.value = control.sens; verSens(); rSens.oninput = () => { control.sens = +rSens.value; verSens(); recordarSens(control.sens); }; rSens.onchange = () => rSens.blur();
+  control.alCambiar = si => { if (si) { sonido.iniciar(); sonido.carga(); if (heroe.mov.enSuelo) fx.anilloPolvo(foco.copy(heroe.raiz.position), .4, 8, 2.4, .2); } };
   addEventListener('pointerdown', () => sonido.iniciar()); addEventListener('keydown', () => sonido.iniciar(), { once: true });
   lienzo.addEventListener('webglcontextlost', e => { e.preventDefault(); fallo('Se perdió el contexto gráfico. Recarga la página.'); });
-  const quiere = new THREE.Vector3(), dir = new THREE.Vector3(), foco = new THREE.Vector3(), verFps = params.has('fps') ? $('#fps') : null; if (verFps) verFps.hidden = false;
+  const quiere = new THREE.Vector3(), dir = new THREE.Vector3(), foco = new THREE.Vector3(), verFps = params.has('fps') ? $('#fps') : null; if (verFps) verFps.hidden = false; let tPolvo = 0, prev = 'suelo';
   j.paso = real => {
     const e = control.leer(), s = Math.sin(camara.az), c = Math.cos(camara.az); quiere.set(e.x * c + e.y * s, 0, -e.x * s + e.y * c); if (e.golpe) golpe.iniciar(quiere);
-    const dt = real * golpe.ritmo(real); U.uTiempo.value += dt; heroe.actualizar(dt, quiere, escena, U.uTiempo.value, objetos, e.salto); golpe.actualizar(dt); objetos.actualizar(dt, escena, heroe.raiz.position);
-    const k = heroe.mov.pisada; if (k) { sonido.paso(Math.min(1, k)); if (k > .7) { fx.polvoPaso(heroe.raiz.position, dir.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo))); if (k > 1) fx.polvoPaso(heroe.raiz.position, dir.negate()); } }
+    heroe.mov.carrera = control.carrera; heroe.mov.fuerza = control.fuerza; const dt = real * golpe.ritmo(real); U.uTiempo.value += dt; heroe.actualizar(dt, quiere, escena, U.uTiempo.value, objetos, e.salto); golpe.actualizar(dt); objetos.actualizar(dt, escena, heroe.raiz.position);
+    const mv = heroe.mov, p = heroe.raiz.position, v = heroe.rapidez, k = mv.pisada; dir.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo));
+    if (k) { sonido.paso(k); if (k > .7) fx.polvoPaso(p, dir); }
+    // superfuerza: polvo continuo, salida e impacto
+    const der = mv.modo === 'derrapa'; if (der || mv.modo === 'suelo' && v > 8.5) { tPolvo -= dt; if (tPolvo <= 0) { tPolvo = .045 * PERFILES.alta.polvo / PERFILES[perfil].polvo; if (der) fx.derrape(p, dir); else fx.polvoCarrera(p, dir, v / 18); } }
+    if (mv.modo === 'prepara' && mv.gigante && prev !== 'prepara') sonido.carga(); prev = mv.modo;
+    if (mv.despegue > 10) { fx.despegue(p, escena.altura(p.x, p.z)); sonido.silbido(); }
+    if (mv.aterrizaje) { const f = Math.min(1, mv.aterrizaje / 19); if (mv.duro) { fx.aterrizaje(p, escena.altura(p.x, p.z), f); camara.golpeSuelo(f); sonido.impacto(false); try { navigator.vibrate?.([20, 25, 45]); } catch { /* no disponible */ } } else { sonido.paso(1); fx.polvoPaso(p, dir); fx.polvoPaso(p, dir.negate()); } }
+    fx.velocidad(camara.rapida * THREE.MathUtils.smoothstep(Math.max(v, mv.modo === 'aire' && mv.gigante ? Math.abs(mv.vy) : 0), 8, 15));
     fx.humoM.material.uniforms.uLuz.value = heroe.enSol; camara.actualizar(real, heroe, e.giro, escena, golpe.carga()); fx.actualizar(dt, real, camara.c);
   };
   j.dibujar = () => { renderer.info.reset(); foco.copy(heroe.raiz.position).add(dir.set(-Math.sin(camara.az) * 1.4, .6, -Math.cos(camara.az) * 1.4)); escena.inst.actualizar(camara.c, escena.lod); contacto.actualizar(escena, heroe); escena.sombra(renderer, foco); renderer.render(escena.scene, camara.c); };
   // compila todo antes de mostrar la escena: el primer golpe no se traba
   const oc = [...fx.gr, fx.suelo, fx.aire, fx.aire2, fx.dest, fx.traz, fx.est, fx.lin, ...Object.values(objetos.frag).flat().flatMap(s => s.l.map(f => f.g))], v = oc.map(o => o.visible); oc.forEach(o => { o.visible = true; }); j.paso(1 / 60); renderer.compile(escena.scene, camara.c); j.dibujar(); oc.forEach((o, i) => { o.visible = v[i]; });
   carga.classList.add('fuera'); setTimeout(() => { carga.hidden = true; carga.style.display = 'none'; }, 600);
-  let ant = performance.now(), n = 0, ac = 0, lentos = 0, avisado = false;
+  let ant = performance.now(), n = 0, ac = 0, lentos = 0, avisado = '';
   const bucle = a => {
-    const d = Math.min(.05, (a - ant) / 1000), bruto = a - ant; ant = a; j.paso(d); j.dibujar(); n++; ac += bruto;
-    if (ac >= 1000) { const fps = n * 1000 / ac; if (verFps) verFps.textContent = `${fps.toFixed(0)} FPS · ${renderer.info.render.calls} dibujos · ${(renderer.info.render.triangles / 1000).toFixed(0)}k · ${escena.inst.visibles}/${escena.inst.total} piezas`; n = ac = 0; lentos = fps < 40 && document.visibilityState === 'visible' ? lentos + 1 : 0; if (lentos >= 6 && !avisado && perfil === 'alta') { avisado = true; sugerir(); } }
+    const d = Math.max(0, Math.min(.05, (a - ant) / 1000)), bruto = a - ant; ant = a; j.paso(d); j.dibujar(); n++; ac += bruto;
+    if (ac >= 1000) { const fps = n * 1000 / ac; if (verFps) verFps.textContent = `${fps.toFixed(0)} FPS · ${renderer.info.render.calls} dibujos · ${(renderer.info.render.triangles / 1000).toFixed(0)}k · ${escena.inst.visibles}/${escena.inst.total} piezas`; n = ac = 0; lentos = fps < 40 && document.visibilityState === 'visible' ? lentos + 1 : 0; if (lentos >= 6 && avisado !== perfil && perfil !== 'ligera') { avisado = perfil; lentos = 0; sugerir(); } }
   };
-  const sugerir = () => { const a = $('#aviso'); a.innerHTML = '<span>El juego va por debajo de 40 FPS.</span><button type="button">Usar Rendimiento</button><button type="button" style="background:transparent">Seguir en Alta</button>'; a.hidden = false; const [s, no] = a.querySelectorAll('button'); s.onclick = () => bCal.click(); no.onclick = () => { a.hidden = true; }; };
+  const sugerir = () => { const a = $('#aviso'); a.innerHTML = '<span>El juego va por debajo de 40 FPS.</span><button type="button">Usar ' + (perfil === 'alta' ? 'Rendimiento' : 'Ligera') + '</button><button type="button" style="background:transparent">Seguir igual</button>'; a.hidden = false; const [s, no] = a.querySelectorAll('button'); s.onclick = () => bCal.click(); no.onclick = () => { a.hidden = true; }; };
   globalThis.juego = j; if (!params.has('prueba')) renderer.setAnimationLoop(bucle); document.documentElement.dataset.listo = '1';
 }
 iniciar().catch(e => { console.error(e); fallo('No se pudo cargar la demo: ' + e.message); });

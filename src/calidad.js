@@ -3,7 +3,11 @@
 export const PERFILES = {
   alta:        { nombre: 'Alta',        pixeles: 2.0,  sombra: 1024, autosombra: true,  mallaHeroe: 'alta',  follaje: 1.0,  lod: 1.0,  contornoObjetos: true,  polvo: 44, escombros: 34, petalos: 60 },
   rendimiento: { nombre: 'Rendimiento', pixeles: 1.15, sombra: 512,  autosombra: false, mallaHeroe: 'medio', follaje: 0.62, lod: 0.55, contornoObjetos: false, polvo: 22, escombros: 16, petalos: 0 },
+  ligera:      { nombre: 'Ligera',      pixeles: 0.80, sombra: 512,  autosombra: false, mallaHeroe: 'medio', follaje: 0.42, lod: 0.35, contornoObjetos: false, polvo: 14, escombros: 10, petalos: 0 },
 };
+const CLAVE_SENS = 'superfuerza.sensibilidad';
+export function sensibilidad() { try { const v = parseFloat(localStorage.getItem(CLAVE_SENS)); return v >= .3 && v <= 2.5 ? v : 1; } catch { return 1; } }
+export function recordarSens(v) { try { localStorage.setItem(CLAVE_SENS, v); } catch { /* sin almacenamiento */ } }
 const CLAVE = 'superfuerza.calidad';
 export function perfilInicial() {
   const p = new URLSearchParams(location.search).get('calidad');

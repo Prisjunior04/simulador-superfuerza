@@ -11,7 +11,7 @@ export class Pies {
   /** Antes de animar: deshace el ajuste anterior (el mezclador no reescribe los huesos que no cambian). */
   soltar() { for (const l of this.l) if (l.toco) { l.muslo.quaternion.copy(l.q[0]); l.pant.quaternion.copy(l.q[1]); l.pie.quaternion.copy(l.q[2]); l.toco = false; } }
   actualizar(dt, escena) {
-    const h = this.h, p = h.raiz.position, aire = h.mov.modo === 'aire', libre = h.pGolpe < .25 && !aire;
+    const h = this.h, p = h.raiz.position, aire = h.mov.modo === 'aire', libre = h.pGolpe < .25 && !aire && h.mov.modo !== 'derrapa' && h.mov.v < 8;      // a gran velocidad y derrapando el pie no se clava
     for (const l of this.l) {
       B.setFromMatrixPosition(l.bola.matrixWorld); L.copy(B); h.modelo.worldToLocal(L);      // L.y = altura que pide la animación, sin el ladeo del cuerpo
       const alto = Math.max(L.y, .008), apoya = libre && alto < CONTACTO, k = Math.exp(-16 * Math.min(1, l.t / .07) * dt); l.t = l.clavado ? 0 : l.t + dt;      // al soltarse primero se levanta y luego vuelve

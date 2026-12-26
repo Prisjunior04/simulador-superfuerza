@@ -7,7 +7,7 @@ import { U, matEscenario, matFollaje, matCielo, matProfundidad } from './materia
 export const CAPA_SOMBRA = 1;
 export class Escena {
   constructor(R) {
-    this.scene = new THREE.Scene(); this.datos = R.datos; this.sol = R.mapaSol; U.uSol.value.fromArray(R.datos.sol).normalize(); const T = R.tex;
+    this.scene = new THREE.Scene(); this.datos = R.datos; this.#obstaculos(R.datos); this.sol = R.mapaSol; U.uSol.value.fromArray(R.datos.sol).normalize(); const T = R.tex;
     const tipo = { vidrio: 'vidrio', farol: 'farol', madera: 'madera' }, mapas = { adoquin: T.adoquin, acera: T.acera, asfalto: T.asfalto, ladrillo: T.ladrillo, revoque: T.revoque, mosaico: T.mosaico, letreros: T.letreros, teja: T.teja, madera: T.revoque };
     this.inst = new Instancias(R.plaza.scene, R.datos, T); this.scene.add(this.inst.grupo);
     R.plaza.scene.updateMatrixWorld(true); const mallas = []; R.plaza.scene.traverse(o => o.isMesh && mallas.push(o)); const cache = {};
@@ -42,14 +42,20 @@ export class Escena {
     return (q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g;
   }
   altura(x, z) { for (const [a, b, c, d] of this.datos.calzadas) if (x > a && x < c && z > b && z < d) return 0; return this.datos.suelo; }
-  /** Empuja un círculo fuera de los obstáculos fijos. Devuelve true si chocó. */
-  chocar(p, r, soloMuros = false) {
-    const [x0, z0, x1, z1] = this.datos.limites; let t = false; const c = (k, a, b) => { const v = Math.min(b, Math.max(a, p[k])); if (v !== p[k]) { p[k] = v; t = true; } }; c('x', x0 + r, x1 - r); c('z', z0 + r, z1 - r);
-    for (const [a, b, d, e] of this.datos.cajas) {
-      if (p.x < a - r || p.x > d + r || p.z < b - r || p.z > e + r) continue; const qx = Math.min(d, Math.max(a, p.x)), qz = Math.min(e, Math.max(b, p.z)), dx = p.x - qx, dz = p.z - qz, l = Math.hypot(dx, dz);
-      if (l > 1e-5) { if (l < r) { p.x = qx + dx / l * r; p.z = qz + dz / l * r; t = true; } } else { const m = [p.x - a, d - p.x, p.z - b, e - p.z], i = m.indexOf(Math.min(...m)); if (i === 0) p.x = a - r; else if (i === 1) p.x = d + r; else if (i === 2) p.z = b - r; else p.z = e + r; t = true; }
+  /** Obstáculos en listas planas: [x0, z0, x1, z1, alto] y [x, z, radio, alto]. El alto deja saltar por encima de lo bajo. */
+  #obstaculos(d) {
+    const altoCaja = ([a, b, c, e]) => { const l = Math.max(c - a, e - b), g = Math.min(c - a, e - b); return g < 1 ? 1 : l < 4 ? 3.2 : 99; }, altoCirculo = r => r === .14 ? .95 : r === .30 ? 1.35 : r === .36 ? 1.1 : r === .5 ? 2.4 : r === 1.65 ? 1 : r === .28 ? 4.6 : 3.4;      // bolardo, papelera, buzón, mesa, jardinera, farola, árbol
+    this.cj = new Float32Array(d.cajas.flatMap(c => [...c, d.suelo + altoCaja(c)])); this.ci = new Float32Array([...d.circulos.filter(c => c[2] === 1.65).flatMap(([x, z]) => [x, z, .3, 3.8]), ...d.circulos.flatMap(([x, z, r]) => [x, z, r, d.suelo + (r === .3 && (Math.abs(x) > 24 || Math.abs(z) === 23) ? 3.4 : altoCirculo(r))])]);
+  }
+  /** Empuja un círculo fuera de los obstáculos fijos. Devuelve true si chocó. y = altura de quien choca (sin ella, los obstáculos son infinitos). En this.tope queda la altura del último obstáculo tocado. */
+  chocar(p, r, soloMuros = false, y = -9) {
+    const L = this.datos.limites, C = this.cj, K = this.ci; let t = false, v; this.tope = 0;
+    v = Math.min(L[2] - r, Math.max(L[0] + r, p.x)); if (v !== p.x) { p.x = v; t = true; } v = Math.min(L[3] - r, Math.max(L[1] + r, p.z)); if (v !== p.z) { p.z = v; t = true; }
+    for (let i = 0; i < C.length; i += 5) {
+      const a = C[i], b = C[i + 1], d = C[i + 2], e = C[i + 3]; if (y > C[i + 4] || p.x < a - r || p.x > d + r || p.z < b - r || p.z > e + r) continue; const qx = Math.min(d, Math.max(a, p.x)), qz = Math.min(e, Math.max(b, p.z)), dx = p.x - qx, dz = p.z - qz, l = Math.hypot(dx, dz);
+      if (l > 1e-5) { if (l < r) { p.x = qx + dx / l * r; p.z = qz + dz / l * r; t = true; this.tope = C[i + 4]; } } else { const m0 = p.x - a, m1 = d - p.x, m2 = p.z - b, m3 = e - p.z, m = Math.min(m0, m1, m2, m3); if (m === m0) p.x = a - r; else if (m === m1) p.x = d + r; else if (m === m2) p.z = b - r; else p.z = e + r; t = true; this.tope = C[i + 4]; }
     }
-    if (!soloMuros) for (const [a, b, q] of this.datos.circulos) { const dx = p.x - a, dz = p.z - b, l = Math.hypot(dx, dz), R = q + r; if (l < R && l > 1e-5) { p.x = a + dx / l * R; p.z = b + dz / l * R; t = true; } }
+    if (!soloMuros) for (let i = 0; i < K.length; i += 4) { if (y > K[i + 3]) continue; const dx = p.x - K[i], dz = p.z - K[i + 1], R = K[i + 2] + r, l2 = dx * dx + dz * dz; if (l2 < R * R) { const l = Math.sqrt(l2); if (l > 1e-5) { p.x = K[i] + dx / l * R; p.z = K[i + 1] + dz / l * R; } else p.x += R; t = true; this.tope = Math.max(this.tope, K[i + 3]); } }
     return t;
   }
 }
