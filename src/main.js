@@ -39,10 +39,10 @@ async function iniciar() {
     const mv = heroe.mov, p = heroe.raiz.position, v = heroe.rapidez, k = mv.pisada; dir.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo));
     if (k) { sonido.paso(k); if (k > .7) fx.polvoPaso(p, dir); }
     // superfuerza: polvo continuo, salida e impacto
-    const der = mv.modo === 'derrapa'; if (der || mv.modo === 'suelo' && v > 8.5) { tPolvo -= dt; if (tPolvo <= 0) { tPolvo = .045 * PERFILES.alta.polvo / PERFILES[perfil].polvo; if (der) fx.derrape(p, dir); else fx.polvoCarrera(p, dir, v / 18); } }
+    const der = mv.modo === 'derrapa' && mv.v > 1; if (der || mv.modo === 'suelo' && v > 8.5) { tPolvo -= dt; if (tPolvo <= 0) { tPolvo = .045 * PERFILES.alta.polvo / PERFILES[perfil].polvo; if (der) fx.derrape(p, dir); else fx.polvoCarrera(p, dir, v / 18); } }
     if (mv.modo === 'prepara' && mv.gigante && prev !== 'prepara') sonido.carga(); prev = mv.modo;
     if (mv.despegue > 10) { fx.despegue(p, escena.altura(p.x, p.z)); sonido.silbido(); }
-    if (mv.aterrizaje) { const f = Math.min(1, mv.aterrizaje / 19); if (mv.duro) { fx.aterrizaje(p, escena.altura(p.x, p.z), f); camara.golpeSuelo(f); sonido.impacto(false); try { navigator.vibrate?.([20, 25, 45]); } catch { /* no disponible */ } } else { sonido.paso(1); fx.polvoPaso(p, dir); fx.polvoPaso(p, dir.negate()); } }
+    if (mv.aterrizaje) { const f = Math.min(1, mv.aterrizaje / 19); if (mv.duro) { fx.aterrizaje(heroe.puno(foco), escena.altura(foco.x, foco.z), f); camara.golpeSuelo(f); golpe.pausa = .07 * f; sonido.impacto(false); try { navigator.vibrate?.([20, 25, 45]); } catch { /* no disponible */ } } else { sonido.paso(1); fx.polvoPaso(p, dir); fx.polvoPaso(p, dir.negate()); } }
     fx.velocidad(camara.rapida * THREE.MathUtils.smoothstep(Math.max(v, mv.modo === 'aire' && mv.gigante ? Math.abs(mv.vy) : 0), 8, 15));
     fx.humoM.material.uniforms.uLuz.value = heroe.enSol; camara.actualizar(real, heroe, e.giro, escena, golpe.carga()); fx.actualizar(dt, real, camara.c);
   };

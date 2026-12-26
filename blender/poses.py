@@ -79,6 +79,19 @@ def claves(lista):
     """[(tiempo, pose)] -> función suave que respeta los extremos (sin rebotes raros)."""
     t = [a for a, _ in lista]; f = PchipInterpolator(t, np.array([vec(p) for _, p in lista]), axis=0); return lambda s: desv(f(np.clip(s, t[0], t[-1])))
 
+# Segundos que cada parte va por delante (+) o por detrás (-) de la clave: manda la cadera, sigue el torso y al final llegan los brazos.
+ADELANTO = dict(pelvis_r=.022, torso=.006, clav_l=-.004, clav_r=-.004, cabeza=-.016, mano_l=-.022, codo_l=-.022, giro_l=-.030, muneca_l=-.036, mano_r=-.022, codo_r=-.022, giro_r=-.030, muneca_r=-.036)
+def capas(lista, fuerza=1.0, fijo=(), exacto=None, margen=.06):
+    """Como claves(), pero con las partes desfasadas para que el cuerpo no se mueva en bloque.
+    fijo: controles sin desfase. exacto: instante (el impacto) en que todos coinciden con su clave. En los extremos no hay desfase."""
+    f = claves(lista); a, z = lista[0][0], lista[-1][0]; grupos = {}
+    for k in BASE: grupos.setdefault(0 if k in fijo else ADELANTO.get(k, 0) * fuerza, []).append(k)
+    def g(t):
+        w = smoothstep(0, margen, t - a) * smoothstep(0, margen, z - t) * (1 if exacto is None else smoothstep(0, margen, abs(t - exacto))); r = {}
+        for d, ks in grupos.items(): q = f(t + d * w); r.update({k: q[k] for k in ks})
+        return r
+    return g
+
 
 # ================================================================ movimiento
 # Los pies mandan: cada clip fija dónde está cada pie sobre el suelo y el cuerpo se mueve encima.
@@ -130,9 +143,9 @@ def marcha(v):
         alt = m(-.066, -.088, -.092, -.125) + rebote * m(.017, -.026, -.040, -.030)       # caminar: alto sobre la pierna de apoyo; correr: hundido
         def br(l, s):
             b, r = -s * math.cos(a - .28), -s * math.cos(a - .75)      # brazo contrario a la pierna; el antebrazo llega un poco después
-            return brazo(l, m(3, -2, -6, -14) + m(21, 32, 44, 58) * b, m(24, 68, 92, 84) + m(9, 14, 16) * r, m(13, 15, 16, 20), m(12, 22, 30) + m(4, 8, 12) * b)
-        return pose(pelvis=(m(.020, .014, .010) * cad, m(0, -.01, -.02, -.05), alt), pelvis_r=(m(2, 6, 8, 18) + m(.8, 1.5, 2) * rebote, -m(6, 9, 12) * g, m(2.6, 3, 3.4) * cad), torso=(m(3, 5, 7, 17) - m(.6, 1.5, 2.5) * math.cos(2 * (a - medio) - .7), m(11, 18, 25, 30) * math.cos(a - .30), -m(3.2, 4, 4.6) * cad),
-            cabeza=(m(1, 3, 5, 9) + m(.6, 1.2, 1.6) * math.cos(2 * (a - medio) - 1.2), m(1, 1.5, 2) * math.cos(a - .5), m(.4, .8, 1) * cad), clav_l=(m(.5, 1.5, 3) * rebote, -m(3, 6, 9) * math.cos(a - .3)), clav_r=(m(.5, 1.5, 3) * rebote, m(3, 6, 9) * math.cos(a - .3)),
+            return brazo(l, m(3, -2, -6, -58) + m(21, 32, 44, 17) * b, m(24, 68, 92, 20) + m(9, 14, 16, 9) * r, m(13, 15, 19, 36), m(12, 22, 26, 0) + m(4, 8, 12, 0) * b)      # carrera extrema: los brazos van barridos atrás por el viento
+        return pose(pelvis=(m(.020, .014, .010) * cad, m(0, -.01, -.02, -.05), alt), pelvis_r=(m(2, 6, 8, 24) + m(.8, 1.5, 2) * rebote, -m(6, 9, 12) * g, m(2.6, 3, 3.4) * cad), torso=(m(3, 5, 7, 22) - m(.6, 1.5, 2.5) * math.cos(2 * (a - medio) - .7), m(11, 18, 25, 17) * math.cos(a - .30), -m(3.2, 4, 4.6) * cad),
+            cabeza=(m(1, 3, 5, 4) + m(.6, 1.2, 1.6) * math.cos(2 * (a - medio) - 1.2), m(1, 1.5, 2) * math.cos(a - .5), m(.4, .8, 1) * cad), clav_l=(m(.5, 1.5, 3) * rebote, -m(3, 6, 9) * math.cos(a - .3)), clav_r=(m(.5, 1.5, 3) * rebote, m(3, 6, 9) * math.cos(a - .3)),
             **br("l", 1), **br("r", -1), giro_l=m(14, 8, 4), giro_r=m(14, 8, 4), puno_l=m(.55, .8, .92), puno_r=m(.6, .85, .95), recta_l=m(.5, .7, .85), recta_r=m(.5, .7, .85), muneca_l=m(8, 5, 2), muneca_r=m(8, 5, 2), **pies(pie(ph), pie(ph + .5)))
     f.zancada = zan; return f
 
@@ -169,7 +182,7 @@ def frenar(primero):
     else: iz = pasos((.09, -.42, 6), [(.0, .13, .13, 1.0, 10, .09, -30, 16), (.44, .62, IZ0[0], S + IZ0[1], IZ0[2], .07, -30, 8)]); de = pasos((.09, .02, 6), [(.13, .36, .17, S + .20, 16, .13, -58, 15), (.64, .82, DE0[0], S + DE0[1], DE0[2], .05, -10, -8)])
     s = 1 if primero == "l" else -1
     c = curva([0, .10, .22, .36, T_PARA + .06, .64, .80, T_FRENAR], np.array([      # altura, atrás, inclinación pelvis, giro, torso, giro torso, brazo primero, brazo segundo, codos, separación
-        [-.10, 0, 5, 9, 5, -12, -26, 24, 86, 18], [-.125, .055, -3, 9, 0, -10, 8, 16, 66, 27], [-.165, .10, -7, 3, 2, -4, 26, 4, 54, 36], [-.150, .075, -3, -7, 6, 5, 16, 14, 48, 33], [-.125, .02, 3, -9, 9, 5, 4, 15, 42, 26], [-.088, -.004, 5, -6, 7, 3, 6, 12, 34, 19], [-.066, 0, 4.4, -1, 5.5, 1, 8, 8, 30, 16], [-.056, 0, 4, 0, 5, 0, 8, 8, 28, 15]]))
+        [-.10, 0, 5, 9, 5, -12, -26, 24, 86, 18], [-.145, .075, -7, 13, 1, -15, 14, 20, 60, 34], [-.205, .125, -10, 6, 6, -9, 38, -8, 44, 48], [-.190, .090, -4, -8, 12, 7, 24, 6, 42, 44], [-.140, .02, 4, -10, 13, 7, 4, 15, 42, 30], [-.088, -.004, 5, -6, 7, 3, 6, 12, 34, 19], [-.066, 0, 4.4, -1, 5.5, 1, 8, 8, 30, 16], [-.056, 0, 4, 0, 5, 0, 8, 8, 28, 15]]))
     P0 = reposo(0)
     def f(t):
         z, y, ip, gp, it, gt, b1, b2, co, ab = c(t); x = recorrido(t); q = lambda p: (p[0], p[1] - x, *p[2:]); k = smoothstep(.55, T_FRENAR, t); o = "l" if primero == "r" else "r"; b0 = smoothstep(.30, .80, t)
@@ -197,64 +210,120 @@ def girar(s):
 
 # salto: agacharse, despegar, caer y absorber. En el aire manda la velocidad vertical (ver src/movimiento.js)
 Q0 = dict(reposo(0)); H0 = pies((*IZ0[:2], 0, 0, IZ0[2]), (*DE0[:2], 0, 0, DE0[2]))
-AGACHA = pose(pelvis=(0, .075, -.265), pelvis_r=(20, -10, 0), torso=(17, 4, 0), cabeza=(-4, 0, 0), clav_l=(-2, -8), clav_r=(-2, -8), **brazo("l", -42, 26, 22, 0), **brazo("r", -46, 26, 22, 0), puno_l=.85, puno_r=.95, giro_l=10, giro_r=10, **H0)
-ESTIRA = pose(pelvis=(0, -.05, .045), pelvis_r=(3, -8, 0), torso=(-3, 4, 0), cabeza=(-8, 0, 0), clav_l=(12, 6), clav_r=(12, 6), **brazo("l", 60, 46, 34, 0), **brazo("r", 48, 50, 34, 0), puno_l=.85, puno_r=.95, **pies((.165, .17, 0, -52, 8), (.17, -.10, 0, -56, 18)))
-SUBE = pose(pelvis=(0, -.02, .02), pelvis_r=(7, 4, 0), torso=(6, -6, 0), cabeza=(-2, 0, 0), clav_l=(9, 4), clav_r=(9, 4), **brazo("l", 58, 66, 34), **brazo("r", 14, 70, 40), puno_l=.8, puno_r=.95, **pies((.14, -.20, .20, -50, 6, .4), (.15, .20, .36, -22, 10, .3)))
-CIMA = pose(pelvis=(0, 0, .0), pelvis_r=(9, 5, 0), torso=(9, -6, 0), cabeza=(5, 0, 0), clav_l=(7, 2), clav_r=(7, 2), **brazo("l", 34, 54, 50, 4), **brazo("r", 0, 58, 54, 4), puno_l=.65, puno_r=.8, **pies((.15, -.22, .25, -44, 8, .4), (.16, .19, .33, -14, 12, .3)))
-CAE = pose(pelvis=(0, .01, -.01), pelvis_r=(7, -2, 0), torso=(8, 0, 0), cabeza=(10, 0, 0), clav_l=(9, 0), clav_r=(9, 0), **brazo("l", 18, 40, 62, 0), **brazo("r", 2, 44, 62, 0), puno_l=.5, puno_r=.65, **pies((.17, .12, .10, -22, 9, .4), (.19, -.02, .13, -20, 24, .4)))
-TOCA = pose(pelvis=(0, .02, -.055), pelvis_r=(8, -8, 0), torso=(8, 3, 0), cabeza=(8, 0, 0), clav_l=(7, 0), clav_r=(7, 0), **brazo("l", 12, 36, 58, 0), **brazo("r", 0, 40, 58, 0), puno_l=.5, puno_r=.65, **pies((*IZ0[:2], 0, -10, 10), (*DE0[:2], 0, -14, 36)))
-HUNDE = pose(pelvis=(.01, .085, -.270), pelvis_r=(19, -12, 0), torso=(19, 5, 0), cabeza=(2, 0, 0), clav_l=(-3, 2), clav_r=(-3, 2), **brazo("l", 16, 40, 34), **brazo("r", -4, 44, 36), puno_l=.8, puno_r=.95, **H0)
-SUBE2 = pose(pelvis=(.004, .012, -.090), pelvis_r=(7, -14, 0), torso=(8, 6, 0), cabeza=(3, 0, 0), clav_l=(1, 0), clav_r=(1, 0), **brazo("l", 12, 32, 17), **brazo("r", 4, 28, 18), puno_l=.8, puno_r=.92, **H0)
+AGACHA = pose(pelvis=(0, .085, -.300), pelvis_r=(24, -10, 0), torso=(22, 4, 0), cabeza=(-6, 0, 0), clav_l=(-3, -10), clav_r=(-3, -10), **brazo("l", -56, 20, 24, 0), **brazo("r", -60, 20, 24, 0), puno_l=.85, puno_r=.95, giro_l=10, giro_r=10, **H0)
+ESTIRA = pose(pelvis=(0, -.05, .045), pelvis_r=(1, -8, 0), torso=(-9, 6, 0), cabeza=(-14, 0, 0), clav_l=(14, 6), clav_r=(8, 4), **brazo("l", 104, 40, 28, 0), **brazo("r", 58, 58, 32, 0), puno_l=.8, puno_r=.95, **pies((.165, .17, 0, -52, 8), (.17, -.10, 0, -60, 18)))
+SUBE = pose(pelvis=(0, -.02, .02), pelvis_r=(4, 10, 0), torso=(-4, -10, 0), cabeza=(-8, 0, 0), clav_l=(12, 4), clav_r=(3, -4), **brazo("l", 78, 52, 40), **brazo("r", -22, 44, 38), puno_l=.7, puno_r=.95, **pies((.13, -.34, .16, -58, 6, .3), (.14, .26, .44, -26, 8, .3)))
+CIMA = pose(pelvis=(0, 0, .0), pelvis_r=(9, 8, 0), torso=(7, -8, 0), cabeza=(5, 0, 0), clav_l=(8, 2), clav_r=(7, 0), **brazo("l", 40, 40, 62, 0), **brazo("r", -20, 40, 60, 0), puno_l=.5, puno_r=.8, **pies((.14, -.32, .27, -52, 8, .3), (.15, .26, .37, -14, 10, .3)))
+CAE = pose(pelvis=(0, .01, -.01), pelvis_r=(6, -2, 0), torso=(8, 0, 0), cabeza=(12, 0, 0), clav_l=(12, 0), clav_r=(12, 0), **brazo("l", 24, 34, 78, 0), **brazo("r", -6, 40, 78, 0), puno_l=.4, puno_r=.6, **pies((.17, .14, .10, -22, 9, .4), (.19, -.06, .14, -24, 24, .4)))
+TOCA = pose(pelvis=(0, .02, -.065), pelvis_r=(9, -8, 0), torso=(8, 3, 0), cabeza=(9, 0, 0), clav_l=(10, 0), clav_r=(10, 0), **brazo("l", 18, 32, 74, 0), **brazo("r", -2, 38, 74, 0), puno_l=.45, puno_r=.6, **pies((*IZ0[:2], 0, -10, 10), (*DE0[:2], 0, -14, 36)))
+HUNDE = pose(pelvis=(.012, .095, -.315), pelvis_r=(24, -13, 0), torso=(25, 6, 1), cabeza=(6, 0, 0), clav_l=(-4, 2), clav_r=(-4, 2), **brazo("l", 6, 34, 36), **brazo("r", -16, 38, 38), puno_l=.8, puno_r=.95, **H0)
+HUNDE2 = pose(HUNDE, pelvis=(.012, .085, -.290), torso=(27, 6, 1), cabeza=(0, 0, 0), **brazo("l", -8, 28, 28), **brazo("r", -28, 30, 30))
+SUBE2 = pose(pelvis=(.004, .008, -.044), pelvis_r=(4, -14, 0), torso=(4, 6, 0), cabeza=(-1, 0, 0), clav_l=(3, 0), clav_r=(3, 0), **brazo("l", 13, 32, 19), **brazo("r", 5, 28, 20), puno_l=.8, puno_r=.92, **H0)
 PREPARA = [(0, Q0), (4 / 30, AGACHA)]; T_SUBE, T_CAE, T_ATERRIZA = 1 / 3, 1 / 3, .60
 
 # ================================================================ superfuerza
 def mano_en(c, lado, punto):
     """Coloca la muñeca en un punto del mundo (respecto a la raíz) y devuelve la pose."""
     R, P = esqueleto(c); s = 1 if lado == "l" else -1; t = R["spine_03"].T @ (np.array(punto, float) - P[f"upperarm_{lado}"]) / (L1B + L2B); return pose(c, **{f"mano_{lado}": (t[0] * s, t[1], t[2])})
-S_AGACHA = pose(pelvis=(0, .12, -.40), pelvis_r=(30, -10, 0), torso=(26, 4, 0), cabeza=(-8, 0, 0), clav_l=(-4, -14), clav_r=(-4, -14), **brazo("l", -62, 22, 30, 0), **brazo("r", -66, 22, 30, 0), puno_l=1, puno_r=1, giro_l=0, giro_r=0, **pies((.21, .24, 0, 0, 12), (.24, -.12, 0, -14, 34)))
-S_TIEMBLA = pose(S_AGACHA, pelvis=(0, .13, -.44), pelvis_r=(33, -10, 0), torso=(28, 4, 0))
-S_SALE = pose(pelvis=(0, -.04, .05), pelvis_r=(2, -6, 0), torso=(-9, 6, 0), cabeza=(-24, 0, 0), clav_l=(0, -8), clav_r=(20, 8), **brazo("l", -26, 24, 20, 0), **brazo("r", 138, 34, 16, 0), puno_l=1, puno_r=1, **pies((.11, .05, 0, -60, 6), (.13, -.12, 0, -62, 10)))
-S_VUELA = pose(pelvis=(0, 0, .03), pelvis_r=(10, -8, 0), torso=(-6, 9, 0), cabeza=(-20, 0, 0), clav_l=(0, -8), clav_r=(20, 8), **brazo("l", -34, 30, 24, 0), **brazo("r", 146, 26, 14, 0), puno_l=1, puno_r=1, **pies((.10, -.22, .10, -66, 6, .2), (.13, .10, .34, -52, 8, .2)))
-S_CIMA = pose(pelvis=(0, 0, 0), pelvis_r=(14, 4, 0), torso=(12, -6, 0), cabeza=(14, 0, 0), clav_l=(8, 0), clav_r=(8, 0), **brazo("l", 16, 42, 74, 0), **brazo("r", 26, 52, 70, 0), puno_l=.6, puno_r=.8, **pies((.15, -.26, .30, -56, 10, .3), (.17, .20, .40, -20, 12, .3)))
-S_CAE = pose(pelvis=(0, 0, -.02), pelvis_r=(22, 6, 0), torso=(18, -6, 0), cabeza=(26, 0, 0), clav_l=(12, -4), clav_r=(12, -4), **brazo("l", -26, 34, 78, 0), **brazo("r", -14, 46, 74, 0), puno_l=.5, puno_r=1, **pies((.18, .16, .22, -10, 12, .3), (.20, -.22, .30, -48, 20, .3)))
-S_TOCA = pose(pelvis=(0, .02, -.10), pelvis_r=(14, -8, 0), torso=(16, -4, 0), cabeza=(18, 0, 0), clav_l=(10, 0), clav_r=(10, 0), **brazo("l", -20, 34, 70, 0), **brazo("r", 40, 60, 40, 0), puno_l=.7, puno_r=1, **pies((.20, .27, 0, -4, 14), (.22, -.24, 0, -36, 24)))
-S_HUNDE = lambda: mano_en(pose(pelvis=(.02, .10, -.55), pelvis_r=(30, -16, 0), torso=(34, 8, 3), cabeza=(10, 0, 0), clav_l=(4, -14), clav_r=(-2, 10), **brazo("l", -78, 14, 42, 0), codo_r=(.9, .5, .3), giro_r=10, puno_l=.8, puno_r=1, recta_r=1, muneca_r=0, **pies((.20, .27, 0, 0, 14), (.22, -.24, 0, -62, 24))), "r", (-.30, -.42, .14))
-S_AGUANTA = lambda: mano_en(pose(S_HUNDE(), pelvis=(.02, .10, -.53), pelvis_r=(29, -16, 0), torso=(32, 8, 3), cabeza=(2, 0, 0)), "r", (-.30, -.42, .14))
-S_SUBE = pose(pelvis=(.005, .03, -.22), pelvis_r=(14, -14, 0), torso=(16, 6, 0), cabeza=(2, 0, 0), clav_l=(0, -4), clav_r=(0, 4), **brazo("l", -14, 30, 26), **brazo("r", 14, 40, 24), puno_l=.9, puno_r=1, **pies((.19, .265, 0, 0, 11), (.215, -.15, 0, -22, 32)))
-_aterriza = []
+S_AGACHA = pose(pelvis=(0, .13, -.43), pelvis_r=(34, -12, 0), torso=(30, 4, 0), cabeza=(-6, 0, 0), clav_l=(-4, -14), clav_r=(-4, -14), **brazo("l", -74, 16, 30, 0), **brazo("r", -78, 16, 30, 0), puno_l=.9, puno_r=1, giro_l=0, giro_r=0, **pies((.21, .24, 0, 0, 12), (.24, -.12, 0, -14, 34)))
+S_TIEMBLA = pose(S_AGACHA, pelvis=(0, .145, -.475), pelvis_r=(38, -12, 0), torso=(33, 4, 0), cabeza=(-14, 0, 0))
+# sale como una flecha: pecho arriba, brazos barridos atrás, y abre la zancada en el aire
+S_SALE = pose(pelvis=(0, -.05, .05), pelvis_r=(6, -6, 0), torso=(-13, 4, 0), cabeza=(-28, 0, 0), clav_l=(6, -10), clav_r=(6, -10), **brazo("l", -30, 14, 24, 0), **brazo("r", -34, 14, 24, 0), puno_l=.9, puno_r=1, **pies((.11, .05, 0, -64, 6), (.13, -.12, 0, -66, 10)))
+S_VUELA = pose(pelvis=(0, 0, .03), pelvis_r=(15, 8, 0), torso=(-15, -8, 0), cabeza=(-24, 0, 0), clav_l=(6, -12), clav_r=(6, -12), **brazo("l", -40, 16, 32, 0), **brazo("r", -46, 16, 32, 0), puno_l=.85, puno_r=1, **pies((.10, -.34, .13, -70, 4, .1), (.12, .24, .48, -38, 6, .2)))
+S_PLANEA = pose(S_VUELA, pelvis_r=(19, 7, 2), torso=(-10, -6, 2), cabeza=(-12, 0, 0), **brazo("l", -30, 20, 46, 0), **brazo("r", -40, 22, 44, 0), **pies((.10, -.42, .22, -70, 4, .1), (.12, .28, .46, -34, 6, .2)))
+S_CIMA = pose(pelvis=(0, 0, 0), pelvis_r=(16, -10, 3), torso=(4, -12, 3), cabeza=(14, 0, 0), clav_l=(8, 4), clav_r=(12, -14), **brazo("l", 38, 30, 58, 0), mano_r=(.62, .30, .06), codo_r=(.75, .75, .3), giro_r=20, recta_r=1, muneca_r=0, puno_l=.35, puno_r=1, **pies((.13, -.38, .34, -62, 6, .2), (.15, .28, .44, -24, 10, .2)))
+# cae con el puño cargado sobre la cabeza y lo clava al tocar
+S_CAE = pose(pelvis=(0, 0, -.02), pelvis_r=(25, -22, 4), torso=(12, -22, 6), cabeza=(28, 0, 0), clav_l=(8, 10), clav_r=(18, -18), **brazo("l", 62, 22, 34, 0), mano_r=(.42, .24, .48), codo_r=(.85, .55, .2), giro_r=20, recta_r=1, muneca_r=0, puno_l=.3, puno_r=1, **pies((.17, .22, .26, -14, 10, .3), (.19, -.34, .40, -56, 16, .2)))
+S_CAE2 = pose(S_CAE, pelvis_r=(29, -26, 4), torso=(16, -28, 6), cabeza=(32, 0, 0), clav_r=(20, -22), mano_r=(.42, .32, .50))
+S_TOCA = lambda: mano_en(pose(pelvis=(.01, .06, -.30), pelvis_r=(27, -4, 0), torso=(28, 8, 2), cabeza=(18, 0, 0), clav_l=(10, -6), clav_r=(4, 14), **brazo("l", -26, 26, 60, 0), codo_r=(.9, .5, .3), giro_r=10, puno_l=.6, puno_r=1, recta_r=1, muneca_r=0, **pies((.20, .27, 0, -4, 14), (.22, -.24, 0, -48, 24))), "r", (-.31, -.46, .50))
+S_HUNDE = lambda: mano_en(pose(pelvis=(.02, .10, -.575), pelvis_r=(32, -14, 0), torso=(37, 12, 3), cabeza=(14, 0, 0), clav_l=(6, -16), clav_r=(-2, 14), **brazo("l", -84, 12, 40, 0), codo_r=(.9, .5, .3), giro_r=10, puno_l=.8, puno_r=1, recta_r=1, muneca_r=0, **pies((.20, .27, 0, 0, 14), (.22, -.24, 0, -62, 24))), "r", (-.30, -.42, .175))
+S_AGUANTA = lambda: mano_en(pose(S_HUNDE(), pelvis=(.02, .10, -.545), pelvis_r=(30, -15, 0), torso=(33, 9, 3), cabeza=(-6, 0, 0), clav_l=(3, -12), **brazo("l", -70, 16, 38, 0)), "r", (-.30, -.42, .175))
+S_SUBE = pose(pelvis=(.005, .04, -.24), pelvis_r=(16, -14, 0), torso=(20, 6, 0), cabeza=(6, 0, 0), clav_l=(0, -4), clav_r=(0, 4), **brazo("l", -18, 26, 32), **brazo("r", -6, 24, 46), puno_l=.85, puno_r=1, **pies((.20, .27, 0, 0, 14), (.22, -.24, 0, -40, 28)))
+S_YERGUE = pose(pelvis=(.004, .0, -.075), pelvis_r=(5, -14, 0), torso=(3, 6, 0), cabeza=(-3, 0, 0), clav_l=(4, 0), clav_r=(4, 0), **brazo("l", 4, 26, 20), **brazo("r", 0, 24, 21), puno_l=.8, puno_r=.95, **H0)
+def con_talon(p, an): return (*p[:3], min(p[3], float(an)), p[4])      # pie apoyado con el talón levantado
+_aterriza, _cae = [], []
+def super_caer(t):
+    if not _cae: _cae.append(capas([(0, S_CIMA), (.40, S_CAE), (.86, S_CAE2), (1.0, S_TOCA())], 1.6))
+    return _cae[0](t)
 def super_aterrizar(t):
     """Aterrizaje con el puño en el suelo. Se arma al usarlo porque necesita las medidas del esqueleto."""
-    if not _aterriza: _aterriza.append(claves([(0, S_TOCA), (.09, S_HUNDE()), (.38, S_AGUANTA()), (.72, S_SUBE), (32 / 30, Q0)]))
+    if not _aterriza:
+        f, iz, de = capas([(0, S_TOCA()), (.045, S_HUNDE()), (.12, S_HUNDE()), (.36, S_AGUANTA()), (.62, S_SUBE), (.86, S_YERGUE), (32 / 30, Q0)], fijo=("mano_r", "codo_r")), pasos((.20, .27, 14), [(.80, .96, *IZ0, .03, -14, 6)]), pasos((.22, -.24, 24), [(.56, .76, *DE0, .06, -44, 0)])
+        tal = curva([0, .045, .40, .62], [-48, -62, -60, -44]); PUNO = (-.30, -.42, .175)
+        def clava(t):      # el puño no se mueve del suelo mientras el cuerpo se asienta y empieza a subir
+            c = f(t); w = smoothstep(.02, .045, t) * (1 - smoothstep(.36, .52, t)); g = mano_en(c, "r", PUNO)["mano_r"]; return pose(c, mano_r=tuple(np.array(c["mano_r"]) * (1 - w) + np.array(g) * w))
+        _aterriza.append(lambda t: pose(clava(t), **pies(iz(t), con_talon(de(t), tal(t)) if t < .56 else de(t))))
     return _aterriza[0](t)
+T_PATINA, T_DERRAPE = .60, 32 / 30       # lo que tarda en pararse desde la velocidad máxima; y con la incorporación
+_derrape = []
 def derrapar(t):
-    """Frenazo desde la carrera extrema: cuerpo atrás y de lado, pies clavados que patinan."""
-    f = 2 * math.pi * t / .60; k = math.sin(f) + .5 * math.sin(2 * f + 1)
-    return pose(pelvis=(0, .20, -.300 + .006 * k), pelvis_r=(-14, -40, 0), torso=(12, 10, .8 * k), cabeza=(6, 4, 0), clav_l=(6, 0), clav_r=(6, -8), **brazo("l", 34 + 2 * k, 50, 52, 0), **brazo("r", -34 - 2 * k, 34, 50, 0), puno_l=.5, puno_r=.9, **pies((.16, .46, 0, 6, -34), (.24, -.16, 0, 0, 58)))
+    """Frenazo desde la carrera extrema: se pone de lado, patina bajo con la mano rozando el suelo y se incorpora con un paso."""
+    if not _derrape:
+        LE = dict(clav_l=(6, 4), puno_l=.35, puno_r=.15, recta_r=.3, muneca_r=-24, codo_r=(.7, .8, .3), giro_r=0)
+        A = pose(pelvis=(0, .16, -.26), pelvis_r=(-8, -40, 0), torso=(10, 8, 0), cabeza=(6, 2, 0), **brazo("l", 46, 40, 44, 0), **brazo("r", -40, 30, 50, 0), puno_l=.5, puno_r=.6)
+        B = lambda z, ip, g: mano_en(pose(pelvis=(.02, .22, z), pelvis_r=(ip, g, 4), torso=(30, 4, 14), cabeza=(8, 6, -4), **brazo("l", 64, 26, 58, 0), **LE), "r", (-.40, .40, .13))
+        C = pose(pelvis=(.01, .10, -.22), pelvis_r=(6, -30, 0), torso=(16, 8, 3), cabeza=(5, 2, 0), **brazo("l", 22, 34, 34, 0), **brazo("r", -14, 28, 36, 0), puno_l=.6, puno_r=.8)
+        f = capas([(0, A), (.12, B(-.46, 8, -58)), (.40, B(-.48, 6, -60)), (.55, B(-.44, 10, -52)), (.76, C), (.92, SUBE2), (T_DERRAPE, Q0)], .7, fijo=("mano_r", "codo_r"))
+        iz = pasos((.16, .50, -34), [(.62, .82, *IZ0, .06, -20, 10)]); de = pasos((.24, -.18, 58), [(.80, .97, *DE0, .05, -24, 2)]); _derrape.append((f, iz, de))
+    f, iz, de = _derrape[0]; k = (math.sin(t * 74) + .5 * math.sin(t * 131)) * max(0, 1 - t / T_PATINA); q = f(t)
+    return pose(q, pelvis=tuple(np.array(q["pelvis"]) + (0, 0, .004 * k)), **pies(iz(t), de(t)))
 def girar_clip(s): f = girar(s); return lambda t: f(t / .60)
 
 MOVIMIENTO = {"reposo": (6.4, reposo)}
 for _n, (_v, _d) in MARCHA.items(): MOVIMIENTO[_n] = (_d, (lambda f, d: lambda t: f(t / d))(marcha(_v), _d))
 ZANCADA = {n: marcha(v).zancada for n, (v, _) in MARCHA.items()}
 MOVIMIENTO |= {"girar_izq": (.60, girar_clip(1)), "girar_der": (.60, girar_clip(-1)), "frenar_izq": (T_FRENAR, frenar("l")), "frenar_der": (T_FRENAR, frenar("r")),
-    "salto_preparar": (4 / 30, claves(PREPARA)), "salto_subir": (T_SUBE, claves([(0, ESTIRA), (.15, SUBE), (T_SUBE, CIMA)])), "salto_caer": (T_CAE, claves([(0, CIMA), (.20, CAE), (T_CAE, TOCA)])),
-    "salto_aterrizar": (T_ATERRIZA, claves([(0, TOCA), (.10, HUNDE), (.17, HUNDE), (.42, SUBE2), (T_ATERRIZA, Q0)])),
-    "super_preparar": (.3, claves([(0, Q0), (.17, S_AGACHA), (.3, S_TIEMBLA)])), "super_subir": (1.0, claves([(0, S_SALE), (.10, S_VUELA), (.62, pose(S_VUELA, pelvis_r=(13, -6, 0), torso=(-2, 8, 0), cabeza=(-14, 0, 0))), (1.0, S_CIMA)])),
-    "super_caer": (1.0, claves([(0, S_CIMA), (.42, S_CAE), (.86, pose(S_CAE, pelvis_r=(24, 5, 0), clav_l=(14, -6))), (1.0, S_TOCA)])), "super_aterrizar": (32 / 30, super_aterrizar), "derrapar": (.60, derrapar)}
+    "salto_preparar": (4 / 30, claves(PREPARA)), "salto_subir": (T_SUBE, capas([(0, ESTIRA), (.13, SUBE), (T_SUBE, CIMA)])), "salto_caer": (T_CAE, capas([(0, CIMA), (.20, CAE), (T_CAE, TOCA)])),
+    "salto_aterrizar": (T_ATERRIZA, capas([(0, TOCA), (.085, HUNDE), (.17, HUNDE2), (.40, SUBE2), (T_ATERRIZA, Q0)])),
+    "super_preparar": (.3, claves([(0, Q0), (.17, S_AGACHA), (.3, S_TIEMBLA)])), "super_subir": (1.0, capas([(0, S_SALE), (.12, S_VUELA), (.66, S_PLANEA), (1.0, S_CIMA)], 1.6)),
+    "super_caer": (1.0, super_caer), "super_aterrizar": (32 / 30, super_aterrizar), "derrapar": (T_DERRAPE, derrapar)}
 
 # ================================================================ golpe
-# puñetazo: reposo -> anticipación -> golpe -> congelado -> seguimiento -> recuperación
+# Tres puñetazos que se encadenan con el mismo botón. Tiempos (salida, impacto) copiados en src/heroe.js -> GOLPES.
+# Referencia de movimiento: puño cargado alto junto a la cabeza, zancada en el aire con la cadera por delante del puño,
+# brazo que sigue de largo tras el impacto y, en el último, giro agachado que sale en diagonal hacia arriba.
+# Entre la salida y el impacto el juego adelanta la raíz: en ese tramo los dos pies van en el aire.
 P0 = reposo(0)
-ANT1 = pose(pelvis=(-.055, .085, -.150), pelvis_r=(8, -38, 3), torso=(9, -26, 5), cabeza=(5, 2, 0), clav_r=(8, -16), clav_l=(4, 12), mano_r=(.40, .34, -.30), codo_r=(.75, .95, .45), giro_r=30, puno_r=1, recta_r=1, muneca_r=0,
-    mano_l=(-.12, -.80, -.02), codo_l=(.8, -.1, -.55), giro_l=0, puno_l=.35, muneca_l=-12, recta_l=.8, pie_l=(.17, -.29, .05), pie_r_l=(12, 4), pie_r=(.235, .16, 0), pie_r_r=(0, 52))
-ANT2 = pose(ANT1, pelvis=(-.075, .125, -.205), pelvis_r=(10, -46, 4), torso=(12, -36, 7), clav_r=(12, -22), mano_r=(.50, .46, -.24), pie_l=(.17, -.31, .10), pie_r_l=(16, 2))
-PASO = pose(ANT2, pelvis=(-.01, -.06, -.200), pelvis_r=(12, -8, 0), torso=(12, -26, 3), pie_l=(.15, -.56, .03), pie_r_l=(10, 0), mano_r=(.42, .22, -.22), mano_l=(.05, -.70, -.20), pie_r=(.225, .22, 0), pie_r_r=(-20, 34))
-GOLPE = pose(pelvis=(.035, -.215, -.215), pelvis_r=(12, 30, -3), torso=(13, 36, -4), cabeza=(6, 2, 0), clav_r=(3, 30), clav_l=(0, -16), mano_r=(.43, -.93, .07), codo_r=(.75, .2, -.55), giro_r=62, puno_r=1, recta_r=1, muneca_r=0,
-    mano_l=(.36, .34, -.42), codo_l=(.45, 1, .1), giro_l=20, puno_l=1, muneca_l=0, recta_l=1, pie_l=(.15, -.60, 0), pie_r_l=(0, 2), pie_r=(.215, .30, 0), pie_r_r=(-52, 22))
-GOLPE2 = pose(GOLPE, pelvis=(.045, -.245, -.225), torso=(15, 43, -5), clav_r=(3, 36), mano_r=(.50, -.90, .05))
-SEGUIR = pose(GOLPE, pelvis=(.055, -.245, -.215), pelvis_r=(13, 38, -4), torso=(19, 50, -7), cabeza=(9, 10, 0), clav_r=(0, 32), mano_r=(-.02, -.78, -.42), codo_r=(.95, .1, .1), giro_r=44, puno_r=1, mano_l=(.42, .22, -.52))
-VUELVE = pose(pelvis=(.01, -.10, -.110), pelvis_r=(7, 6, 0), torso=(9, 18, 0), cabeza=(4, 3, 0), mano_r=(.22, -.42, -.62), giro_r=30, mano_l=(.38, -.02, -.70), puno_l=.9, puno_r=1, pie_l=(.17, -.44, .0), pie_r_l=(0, 6), pie_r=(.22, .17, .05), pie_r_r=(-26, 32))
-golpe = claves([(0, P0), (.13, ANT1), (.30, ANT2), (.36, ANT2), (.415, PASO), (.465, GOLPE), (.56, GOLPE2), (.72, SEGUIR), (.84, SEGUIR), (1.02, VUELVE), (1.25, P0)])
-CLIPS = MOVIMIENTO | {"golpe": (1.25, golpe)}
+GD = dict(giro_r=20, puno_r=1, recta_r=1, muneca_r=0); GI = dict(giro_l=20, puno_l=1, recta_l=1, muneca_l=0)
+def golpe_clip(lista, exacto, iz, de, tal):
+    """lista de poses del cuerpo + huellas (pasos) + curva de talón del pie de atrás."""
+    tal = curva(*tal); f = []
+    def g(t):
+        if not f: f.append(capas([(a, p() if callable(p) else p) for a, p in lista], exacto=exacto))      # al usarlo: las poses que apuntan a un punto necesitan las medidas del esqueleto
+        return pose(f[0](t), **pies(iz(t), con_talon(de(t), tal(t))))
+    return g
+# 1 · directo de derecha
+D_CARGA = pose(P0, pelvis=(-.05, .09, -.17), pelvis_r=(12, -36, 3), torso=(14, -24, 5), cabeza=(6, 0, 0), clav_r=(12, -14), clav_l=(4, 12), mano_r=(.46, .26, .02), codo_r=(.85, .7, .35), **GD, mano_l=(-.02, -.82, -.04), codo_l=(.8, -.1, -.55), giro_l=0, puno_l=.35, muneca_l=-12, recta_l=.8)
+D_TOPE = pose(D_CARGA, pelvis=(-.07, .13, -.235), pelvis_r=(17, -48, 4), torso=(20, -38, 7), clav_r=(18, -24), mano_r=(.42, .34, .20), cabeza=(8, 0, 0))
+D_VUELA = pose(D_TOPE, pelvis=(-.01, -.10, -.150), pelvis_r=(20, 2, 0), torso=(18, -34, 4), clav_r=(16, -24), mano_r=(.46, .30, .18), mano_l=(.16, -.62, -.20), puno_l=.8)
+D_DA_ = pose(pelvis=(.035, -.225, -.235), pelvis_r=(12, 34, -3), torso=(13, 40, -4), cabeza=(8, 2, 0), clav_r=(4, 32), clav_l=(0, -18), mano_r=(.45, -.93, .07), codo_r=(.75, .2, -.55), giro_r=62, puno_r=1, recta_r=1, muneca_r=0, mano_l=(.44, .42, -.30), codo_l=(.6, 1, .2), **GI)
+D_DA = lambda: mano_en(D_DA_, "r", (-.05, -1.3, 1.02))      # brazo estirado al frente, a la altura del pecho
+D_EMPUJA = lambda: mano_en(pose(D_DA_, pelvis=(.045, -.265, -.255), torso=(16, 48, -5), clav_r=(3, 38)), "r", (.02, -1.3, .98))
+D_SIGUE = pose(D_DA_, pelvis=(.055, -.255, -.225), pelvis_r=(17, 42, -4), torso=(24, 54, -7), cabeza=(9, 8, 0), clav_r=(0, 30), mano_r=(.16, -.80, -.34), codo_r=(.95, .1, .1), giro_r=44, mano_l=(.50, .34, -.16))
+VUELVE = pose(pelvis=(.01, -.08, -.105), pelvis_r=(7, 4, 0), torso=(9, 16, 0), cabeza=(4, 3, 0), mano_r=(.30, -.42, -.62), giro_r=30, mano_l=(.42, -.06, -.70), puno_l=.9, puno_r=1)
+golpe = golpe_clip([(0, P0), (.12, D_CARGA), (.27, D_TOPE), (.335, D_TOPE), (.385, D_VUELA), (.44, D_DA), (.54, D_EMPUJA), (.70, D_SIGUE), (.80, D_SIGUE), (1.0, VUELVE), (1.2, P0)], .44,
+    pasos(IZ0, [(.20, .44, .15, .60, 4, .20, -30, 14), (.94, 1.12, *IZ0, .05, -16, 8)]), pasos(DE0, [(.31, .46, .22, -.36, 32, .13, -58, -34), (.80, .98, *DE0, .05, -40, 0)]), ([0, .10, .30, .48, .80, .98], [0, 0, -34, -48, -46, 0]))
+# 2 · cruzado de izquierda: sale de la torsión en que quedó el directo
+C_DA_ = pose(pelvis=(-.03, -.215, -.235), pelvis_r=(12, -34, 3), torso=(13, -42, 5), cabeza=(8, -2, 0), clav_l=(4, 34), clav_r=(2, -20), mano_l=(.45, -.93, .07), codo_l=(.75, .2, -.55), giro_l=62, puno_l=1, recta_l=1, muneca_l=0, mano_r=(.44, .30, -.02), codo_r=(.8, .8, .2), **GD)
+C_CARGA = pose(D_SIGUE, pelvis=(.05, -.17, -.245), torso=(22, 58, -7), clav_l=(12, -22), mano_l=(.46, .32, .10), codo_l=(.85, .7, .35), mano_r=(.30, -.70, -.20))
+C_DA = lambda: mano_en(C_DA_, "l", (.05, -1.3, 1.02))
+C_EMPUJA = lambda: mano_en(pose(C_DA_, pelvis=(-.04, -.250, -.255), torso=(16, -50, 6), clav_l=(3, 40)), "l", (-.02, -1.3, .98))
+C_SIGUE = pose(C_DA_, pelvis=(-.05, -.235, -.230), pelvis_r=(17, -40, 4), torso=(24, -54, 8), cabeza=(9, -6, 0), clav_l=(0, 30), mano_l=(.18, -.80, -.32), codo_l=(.95, .1, .1), giro_l=44, mano_r=(.46, .30, -.10))
+C_VUELVE = pose(VUELVE, pelvis_r=(7, -18, 0), torso=(9, -6, 0), mano_l=(.30, -.42, -.62), mano_r=(.44, -.02, -.74))
+E1I, E1D = (.15, .60, 4), (.22, -.36, 32)      # postura abierta en la que se encadenan los golpes
+golpe_izq = golpe_clip([(0, D_SIGUE), (.09, C_CARGA), (.13, C_CARGA), (.21, C_DA), (.31, C_EMPUJA), (.46, C_SIGUE), (.56, C_SIGUE), (.78, C_VUELVE), (1.0, P0)], .21,
+    pasos(E1I, [(.07, .21, *E1I, .09, -14, 12), (.74, .92, *IZ0, .05, -16, 8)]), pasos(E1D, [(.09, .23, *E1D, .07, -58, -40), (.58, .76, *DE0, .05, -40, 0)]), ([0, .58, .76], [-46, -46, 0]))
+# 3 · ascendente: se recoge girado y bajo, y explota en diagonal hacia arriba
+U_CARGA = pose(C_SIGUE, pelvis=(-.07, -.02, -.400), pelvis_r=(26, -46, 6), torso=(30, -44, 9), cabeza=(-2, 0, 0), clav_r=(-4, -14), mano_r=(.50, .34, -.62), codo_r=(.6, 1, .2), giro_r=10, mano_l=(.10, -.66, .02), codo_l=(.9, -.1, -.4), puno_l=.6)
+U_SALE = pose(U_CARGA, pelvis=(-.02, -.12, -.300), pelvis_r=(20, 0, 2), torso=(20, -34, 5), mano_r=(.46, .06, -.74), mano_l=(.24, -.52, -.16))
+U_DA_ = pose(pelvis=(.02, -.20, -.100), pelvis_r=(4, 34, -3), torso=(-2, 38, -4), cabeza=(-8, 2, 0), clav_r=(10, 26), clav_l=(0, -18), mano_r=(.26, -.80, .22), codo_r=(.55, .1, -.85), giro_r=-40, puno_r=1, recta_r=1, muneca_r=0, mano_l=(.46, .36, -.44), codo_l=(.6, 1, .2), **GI)
+U_DA = lambda: mano_en(U_DA_, "r", (.06, -.78, 1.36))
+U_ARRIBA = pose(U_DA_, pelvis=(.03, -.19, -.010), pelvis_r=(-3, 44, -5), torso=(-12, 44, -8), cabeza=(-22, 4, 0), clav_r=(24, 12), mano_r=(.52, -.24, .80), codo_r=(.9, -.2, -.3), giro_r=-20, mano_l=(.52, .40, -.52))
+U_BAJA = pose(U_ARRIBA, pelvis=(.02, -.13, -.120), pelvis_r=(5, 20, -1), torso=(5, 26, -2), cabeza=(0, 3, 0), clav_r=(8, 10), mano_r=(.70, -.52, -.06), codo_r=(.9, .3, -.2), giro_r=20, mano_l=(.46, .06, -.72))
+golpe_alto = golpe_clip([(0, C_SIGUE), (.13, U_CARGA), (.20, U_CARGA), (.245, U_SALE), (.30, U_DA), (.40, U_ARRIBA), (.62, pose(U_ARRIBA, pelvis=(.03, -.18, -.025), torso=(-9, 42, -7))), (.86, U_BAJA), (1.06, VUELVE), (1.25, P0)], .30,
+    pasos(E1I, [(.16, .30, *E1I, .10, -18, 10), (1.0, 1.17, *IZ0, .05, -16, 8)]), pasos(E1D, [(.18, .32, .22, -.26, 30, .08, -60, -50), (.86, 1.04, *DE0, .05, -40, 0)]), ([0, .20, .32, .42, .62, .86, 1.04], [-46, -56, -56, -66, -62, -44, 0]))
+GOLPES = {"golpe": (1.2, golpe), "golpe_izq": (1.0, golpe_izq), "golpe_alto": (1.25, golpe_alto)}
+CLIPS = MOVIMIENTO | GOLPES
 
 def matrices(c):
     """Pose -> matrix_basis por hueso (espacio local de Blender)."""

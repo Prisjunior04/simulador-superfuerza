@@ -19,7 +19,7 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 | Saltar | Botón de las flechas (un salto por toque) | K |
 | Carrera | Botón de doble flecha (se apaga sola al soltar el joystick) | E |
 | Superfuerza | Botón del rayo (encender y apagar) | Q |
-| Golpe | Botón del puño | Espacio o J |
+| Golpe | Botón del puño (pulsar seguido encadena directo, cruzado y ascendente) | Espacio o J |
 
 - **Superfuerza**: con Carrera llega a 18 m/s; el salto sube unos 9 m, se dirige en el aire y cae con onda expansiva. Se puede apagar en cualquier momento.
 - **Ajustes**: sensibilidad de la cámara (se recuerda), sonido y **Calidad**: Alta, Rendimiento o Ligera. El juego nunca la baja solo; si va por debajo de 40 FPS durante unos segundos, lo sugiere.
@@ -34,7 +34,7 @@ src/materiales.js           sombreado anime: héroe, contorno, cara, escenario, 
 src/heroe.js                modelo, expresiones, muelles de faja y coleta
 src/movimiento.js           aceleración, giro, gravedad, colisiones y elección de animación
 src/pies.js                 pies clavados al suelo y ajuste a los bordillos
-src/golpe.js                tiempos del puñetazo (anticipación, salida, impacto, pausa)
+src/golpe.js                puñetazos: efectos en cada momento (carga, salida, impacto, pausa) y encadenado
 src/efectos.js              humo, ondas, trazos, grietas, escombros (reservas fijas)
 src/objetos.js              bloques, cajas, barriles y conos: empuje y rotura
 src/escena.js, lod.js       plaza, sombra, colisiones, mallas ligeras
@@ -74,7 +74,7 @@ Si retocas `heroe.blend` a mano, exporta a GLB con las pistas NLA y pásalo por 
 
 ## Animaciones
 
-Reposo, caminar, trotar, correr, girar (izq./der.), frenar (izq./der.), salto (preparar, subir, caer, aterrizar), golpe y superfuerza: carrera extrema, derrape y salto gigante (preparar, subir, caer, aterrizar). Están en `heroe.blend` como pistas NLA y en `heroe.glb`.
+Reposo, caminar, trotar, correr, girar (izq./der.), frenar (izq./der.), salto (preparar, subir, caer, aterrizar), tres golpes (`golpe`, `golpe_izq`, `golpe_alto`) y superfuerza: carrera extrema, derrape y salto gigante (preparar, subir, caer, aterrizar). Están en `heroe.blend` como pistas NLA y en `heroe.glb`.
 
 Para cambiarlas sin rehacer el modelo, edita `blender/poses.py` y ejecuta:
 
@@ -83,7 +83,7 @@ cd blender && python3 08_movimiento.py        # o: blender -b -P 08_movimiento.p
 cd ../herramientas && node comprimir.mjs ../assets/heroe.glb /tmp/heroe.glb && mv /tmp/heroe.glb ../assets/heroe.glb
 ```
 
-`08_movimiento.py` reescribe las pistas de movimiento de `heroe.blend` (no el golpe). Si cambian las zancadas que imprime, la velocidad de carrera o la frenada, copia los valores en `src/movimiento.js`: de ahí sale que los pies no resbalen. Al publicar un `heroe.glb` nuevo, sube el número `?v=` en `src/recursos.js`.
+`08_movimiento.py` reescribe todas las pistas de `heroe.blend`, golpes incluidos. La salida y el impacto de cada golpe están también en `GOLPES` (`src/heroe.js`): de ahí salen la estela, el destello, la onda, el sonido y la pausa. Si cambian las zancadas que imprime, la velocidad de carrera o la frenada, copia los valores en `src/movimiento.js`: de ahí sale que los pies no resbalen. Al publicar un `heroe.glb` nuevo, sube el número `?v=` en `src/recursos.js`.
 
 ## Personaje
 
