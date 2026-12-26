@@ -12,10 +12,10 @@ export const GOLPES = [
   { clip: 'golpe', mano: 'r', salida: .34, impacto: .44, sigue: .64, libre: .92, fin: 1.2, avance: 1.0, alza: 0 },
   { clip: 'golpe_izq', mano: 'l', salida: .12, impacto: .21, sigue: .42, libre: .72, fin: 1.0, avance: .7, alza: 0 },
   { clip: 'golpe_alto', mano: 'r', salida: .21, impacto: .30, sigue: .78, libre: .96, fin: 1.25, avance: .6, alza: .75 },
-  // manteniendo el botón: ráfaga en bucle; al soltar, el golpe final
+  // se eligen en el menú (mantener el puño): ráfaga en bucle y golpe serio
   { clip: 'rafaga', mano: 'r', salida: 0, impacto: 1e9, sigue: 1e9, libre: 1e9, fin: 1e9, avance: 0, alza: 0 },
   { clip: 'golpe_serio', mano: 'r', salida: .34, impacto: .44, sigue: 1.0, libre: 1.12, fin: 1.7, avance: 1.5, alza: 0 }];
-export const SERIE = 3, RAFAGA = 3, SERIO = 4;
+export const SERIE = 3, GANCHO = 2, RAFAGA = 3, SERIO = 4;
 export const RITMO = { paso: .20, n: 8, v0: 1.3, v1: 2.3 };      // segundos de clip entre puños y puños por vuelta (blender/poses.py); velocidad al empezar y a los 1,5 s: de 6 a 11 puños por segundo
 const lerpRitmo = t => RITMO.v0 + (RITMO.v1 - RITMO.v0) * Math.min(1, t / 1.5);
 const VENTANA = .34;      // pasado este tiempo desde `sigue` la serie vuelve a empezar

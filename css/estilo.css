@@ -9,6 +9,11 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #golpe:active, #golpe.activa { transform: translateY(5px); box-shadow: 0 1px 0 rgb(80 20 14 / .55); }
 #golpe svg { width: 60px; height: 60px; fill: var(--crema); stroke: #7d2417; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
 #golpe path + path { fill: none; }
+#menu-golpes { position: fixed; right: calc(140px + env(safe-area-inset-right)); bottom: calc(128px + env(safe-area-inset-bottom)); display: grid; gap: 10px; z-index: 1; }
+#menu-golpes[hidden] { display: none; }
+#menu-golpes:not([hidden]) ~ #fuerza, #menu-golpes:not([hidden]) ~ #lento { visibility: hidden; }
+#menu-golpes button { width: 176px; height: 54px; border: 3px solid var(--crema); border-radius: 27px; background: rgb(23 66 77 / .92); color: var(--crema); font: 800 15px/1 system-ui, sans-serif; touch-action: none; transition: transform .06s, background .1s; }
+#menu-golpes button.sobre, #menu-golpes button:active { background: var(--coral); transform: scale(1.08); }
 .accion { position: fixed; width: 66px; height: 66px; border-radius: 50%; border: 3px solid var(--crema); background: rgb(23 66 77 / .78); touch-action: none; transition: transform .06s, background .15s; }
 .accion.activa, .accion:active { transform: translateY(3px); }
 #lento { right: calc(122px + env(safe-area-inset-right)); bottom: calc(220px + env(safe-area-inset-bottom)); }

@@ -20,7 +20,7 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 | Carrera | Botón de doble flecha (se apaga sola al soltar el joystick) | E |
 | Superfuerza | Botón del rayo (encender y apagar) | Q |
 | Golpe | Botón del puño (pulsar seguido encadena directo, cruzado y ascendente) | Espacio o J |
-| Ráfaga | Mantener el puño: 6 a 11 puños por segundo; al soltar sale el golpe final, más fuerte cuanto más duró | Mantener Espacio o J |
+| Elegir golpe | Mantener el puño abre el menú: **Golpe serio**, **Lluvia de puños** (2,4 s, se puede girar) o **Gancho arriba**. Deslizar hasta la opción y soltar, o soltar y tocarla | Mantener Espacio o J; 1, 2, 3 |
 | Cámara lenta (mitad de velocidad) | Botón del reloj de arena (encender y apagar) | L |
 
 - **Superfuerza**: con Carrera llega a 80 m/s (288 km/h); el salto sube unos 9 m, se dirige en el aire y cae con onda expansiva. Se puede apagar en cualquier momento. Mirando a un edificio cercano, el salto calcula solo la fuerza para caer en su azotea (hasta las torres más altas); con la palanca hacia atrás se cancela.
