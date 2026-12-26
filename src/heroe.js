@@ -11,7 +11,13 @@ const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(
 export const GOLPES = [
   { clip: 'golpe', mano: 'r', salida: .34, impacto: .44, sigue: .64, libre: .92, fin: 1.2, avance: 1.0, alza: 0 },
   { clip: 'golpe_izq', mano: 'l', salida: .12, impacto: .21, sigue: .42, libre: .72, fin: 1.0, avance: .7, alza: 0 },
-  { clip: 'golpe_alto', mano: 'r', salida: .21, impacto: .30, sigue: .78, libre: .96, fin: 1.25, avance: .6, alza: .75 }];
+  { clip: 'golpe_alto', mano: 'r', salida: .21, impacto: .30, sigue: .78, libre: .96, fin: 1.25, avance: .6, alza: .75 },
+  // se eligen en el menú (mantener el puño): ráfaga en bucle y golpe serio
+  { clip: 'rafaga', mano: 'r', salida: 0, impacto: 1e9, sigue: 1e9, libre: 1e9, fin: 1e9, avance: 0, alza: 0 },
+  { clip: 'golpe_serio', mano: 'r', salida: .34, impacto: .44, sigue: 1.0, libre: 1.12, fin: 1.7, avance: 1.5, alza: 0 }];
+export const SERIE = 3, GANCHO = 2, RAFAGA = 3, SERIO = 4;
+export const RITMO = { paso: .20, n: 8, v0: 1.3, v1: 2.3 };      // segundos de clip entre puños y puños por vuelta (blender/poses.py); velocidad al empezar y a los 1,5 s: de 6 a 11 puños por segundo
+const lerpRitmo = t => RITMO.v0 + (RITMO.v1 - RITMO.v0) * Math.min(1, t / 1.5);
 const VENTANA = .34;      // pasado este tiempo desde `sigue` la serie vuelve a empezar
 
 export class Heroe {
@@ -31,7 +37,7 @@ export class Heroe {
     this.mixer = new THREE.AnimationMixer(m); this.a = {};
     for (const c of gltf.animations) { c.tracks = c.tracks.filter(t => !/^(faja|coleta)/.test(t.name) && !(t.name.endsWith('.scale')) && !(t.name.endsWith('.position') && !t.name.startsWith('pelvis'))); this.a[c.name] = this.mixer.clipAction(c); }
     // el directo va por duplicado: así puede fundirse consigo mismo al repetirlo
-    const dir2 = this.mixer.clipAction(this.a.golpe.getClip().clone()); this.gA = [[this.a.golpe, dir2], [this.a.golpe_izq], [this.a.golpe_alto]].map((l, i) => l.map(a => { a.setLoop(THREE.LoopOnce).clampWhenFinished = true; return { a, i, p: 0 }; })); this.gT = this.gA.flat(); this.gAct = null; this.nGolpe = 0; this.pGolpe = 0; this.mov = new Movimiento(this.a); this.pies = new Pies(this); this.tGolpe = -1; this.parp = 2; this.cara('sereno');
+    const dir2 = this.mixer.clipAction(this.a.golpe.getClip().clone()); this.gA = [[this.a.golpe, dir2], [this.a.golpe_izq], [this.a.golpe_alto], [this.a.rafaga], [this.a.golpe_serio]].map((l, i) => l.map(a => { if (i !== RAFAGA) a.setLoop(THREE.LoopOnce).clampWhenFinished = true; return { a, i, p: 0 }; })); this.gT = this.gA.flat(); this.gAct = null; this.nGolpe = 0; this.pGolpe = 0; this.mov = new Movimiento(this.a); this.pies = new Pies(this); this.tGolpe = -1; this.parp = 2; this.cara('sereno');
     this.muelles = [this.#cadena(['coleta_1', 'coleta_2'], 150, 9, .55), this.#cadena(['faja_a1', 'faja_a2', 'faja_a3'], 95, 6.5, 1), this.#cadena(['faja_b1', 'faja_b2', 'faja_b3'], 105, 6.5, 1)];
   }
   calidad(p) { const g = this.geo[p.mallaHeroe]; this.cuerpo.geometry = this.contorno.geometry = g; const d = this.mat.defines; if (p.autosombra) d.AUTOSOMBRA = 1; else delete d.AUTOSOMBRA; this.mat.needsUpdate = true; }
@@ -61,7 +67,10 @@ export class Heroe {
   get puedeGolpear() { return !(this.tGolpe >= 0 && this.tGolpe < this.gol.sigue) && this.mov.enSuelo; }
   get rapidez() { return this.mov.rapidez; }
   get fase() { return this.mov.fase; }
-  golpear() { if (!this.puedeGolpear) return false; this.nGolpe = this.tGolpe >= 0 && this.tGolpe < this.gol.sigue + VENTANA ? (this.nGolpe + 1) % GOLPES.length : 0; this.tGolpe = 0;
+  golpear() { if (!this.puedeGolpear) return false; return this.entra(this.tGolpe >= 0 && this.nGolpe < SERIE && this.tGolpe < this.gol.sigue + VENTANA ? (this.nGolpe + 1) % SERIE : 0); }
+  get enRafaga() { return this.tGolpe >= 0 && this.nGolpe === RAFAGA; }
+  /** Pasa al golpe n fundiéndolo con el que hubiera. */
+  entra(n) { this.nGolpe = n; this.tGolpe = 0;
     const l = this.gA[this.nGolpe], e = l.find(q => q !== this.gAct) ?? l[0]; this.gAct = e; if (this.pGolpe < .02) for (const q of this.gT) q.p = q === e ? 1 : 0; e.a.reset().play(); this.#pesosGolpe(0); return true;
   }
   /** Funde el puñetazo nuevo con el anterior; entre todos suman pGolpe. */
@@ -71,7 +80,8 @@ export class Heroe {
     const p = this.raiz.position, m = Math.min(1, Math.hypot(quiere.x, quiere.z)), lerp = (a, b, k) => a + (b - a) * (1 - Math.exp(-k * dt));
     if (salta) this.mov.pedirSalto(); this.mov.mover(this, dt, quiere, m, escena, objetos);
     // golpe
-    if (this.tGolpe >= 0) { this.tGolpe += dt; const g = this.tGolpe, G = this.gol; this.cara(g < G.salida ? 'tenso' : g < G.impacto + .34 ? 'grito' : 'decidido'); if (g > G.fin) { this.tGolpe = -1; this.cara('sereno'); } }
+    if (this.enRafaga && !this.mov.enSuelo) this.tGolpe = -1;
+    if (this.tGolpe >= 0) { this.tGolpe += dt; if (this.enRafaga) this.a.rafaga.timeScale = lerpRitmo(this.tGolpe); const g = this.tGolpe, G = this.gol; this.cara(g < G.salida ? 'tenso' : g < G.impacto + .34 ? 'grito' : 'decidido'); if (g > G.fin) { this.tGolpe = -1; this.cara('sereno'); } }
     const enG = this.mov.enSuelo && this.tGolpe >= 0 && this.tGolpe < (m > .08 ? this.gol.libre : this.gol.fin - .1); this.pGolpe = lerp(this.pGolpe, enG ? 1 : 0, enG ? 26 : this.mov.enSuelo ? 11 : 26); this.#pesosGolpe(dt);
     this.pies.soltar(); this.mov.animar(dt, 1 - this.pGolpe); this.mixer.update(dt);
     this.raiz.rotation.y = this.rumbo; this.modelo.rotation.z = this.mov.ladeo; this.raiz.updateMatrixWorld(true); this.pies.actualizar(dt, escena);

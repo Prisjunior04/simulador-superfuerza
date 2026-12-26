@@ -322,7 +322,34 @@ U_ARRIBA = pose(U_DA_, pelvis=(.03, -.19, -.010), pelvis_r=(-3, 44, -5), torso=(
 U_BAJA = pose(U_ARRIBA, pelvis=(.02, -.13, -.120), pelvis_r=(5, 20, -1), torso=(5, 26, -2), cabeza=(0, 3, 0), clav_r=(8, 10), mano_r=(.70, -.52, -.06), codo_r=(.9, .3, -.2), giro_r=20, mano_l=(.46, .06, -.72))
 golpe_alto = golpe_clip([(0, C_SIGUE), (.13, U_CARGA), (.20, U_CARGA), (.245, U_SALE), (.30, U_DA), (.40, U_ARRIBA), (.62, pose(U_ARRIBA, pelvis=(.03, -.18, -.025), torso=(-9, 42, -7))), (.86, U_BAJA), (1.06, VUELVE), (1.25, P0)], .30,
     pasos(E1I, [(.16, .30, *E1I, .10, -18, 10), (1.0, 1.17, *IZ0, .05, -16, 8)]), pasos(E1D, [(.18, .32, .22, -.26, 30, .08, -60, -50), (.86, 1.04, *DE0, .05, -40, 0)]), ([0, .20, .32, .42, .62, .86, 1.04], [-46, -56, -56, -66, -62, -44, 0]))
-GOLPES = {"golpe": (1.2, golpe), "golpe_izq": (1.0, golpe_izq), "golpe_alto": (1.25, golpe_alto)}
+# 4 · ráfaga: ocho puños en bucle, alternando mano y altura, sobre la misma postura abierta. El juego la reproduce de 1,3 a 2,3 veces más deprisa.
+RAF_N, RAF_T = 8, .20                       # puños por vuelta y segundos de clip entre impactos: copiados en src/heroe.js -> RAFAGA
+RAF_P = [(-.10, 1.10), (.12, 1.24), (-.26, 1.30), (.24, 1.00), (-.02, 1.36), (.04, .92), (-.22, .94), (.26, 1.32)]      # (lado, altura) de cada puño; pares = derecha
+def _rafaga(k):
+    x, z = RAF_P[k % RAF_N]; d = k % 2 == 0; s = 1 if d else -1; a, b = ("r", "l") if d else ("l", "r"); v = (z - 1.12) * 30
+    c = pose(pelvis=(.022 * s, -.175, -.225 - .02 * (k % 4 > 1)), pelvis_r=(13, 15 * s, -2 * s), torso=(15 - v * .7, 27 * s, -4 * s), cabeza=(7, 3 * s, 0), **{f"clav_{a}": (4 + v * .4, 32), f"clav_{b}": (2, -18), f"codo_{a}": (.8, .2, -.5), f"giro_{a}": 60,
+        f"mano_{b}": (.40, .16, -.10 + .10 * (k % 3 - 1)), f"codo_{b}": (.62, .9, -.1), f"giro_{b}": 14, "puno_l": 1, "puno_r": 1, "recta_l": 1, "recta_r": 1, "muneca_l": 0, "muneca_r": 0})
+    return mano_en(c, a, (x, -1.3, z))
+_raf = []
+def rafaga(t):
+    if not _raf:
+        L = []
+        for k in range(-3, RAF_N + 3):
+            c, sig, ti = _rafaga(k % RAF_N), _rafaga((k + 1) % RAF_N), (k + .5) * RAF_T; L += [(ti, c), (ti + .045, pose(c, pelvis_r=tuple(np.array(c["pelvis_r"]) * (1, 1.1, 1))))]      # el brazo aguanta un instante fuera: se lee aunque vaya deprisa
+        _raf.append(claves(L))
+    return pose(_raf[0](t % (RAF_N * RAF_T)), **pies((*E1I[:2], 0, 0, E1I[2]), (*E1D[:2], 0, -46, E1D[2])))
+# 5 · golpe final: se hunde y se retuerce con el puño muy atrás, mira desde abajo, y sale en una zancada larguísima que se queda clavada
+SR_BAJA = pose(pelvis=(-.05, .00, -.36), pelvis_r=(24, -40, 4), torso=(26, -34, 8), cabeza=(-2, 4, 0), clav_r=(10, -20), clav_l=(2, 16), mano_r=(.50, .44, -.06), codo_r=(.7, .9, .35), **GD, mano_l=(.02, -.80, -.22), codo_l=(.9, -.1, -.35), giro_l=10, puno_l=.4, muneca_l=-10, recta_l=.8)
+SR_TOPE = pose(SR_BAJA, pelvis=(-.07, .04, -.43), pelvis_r=(28, -54, 5), torso=(30, -44, 10), cabeza=(-10, 6, 0), clav_r=(14, -28), mano_r=(.44, .54, .06))
+SR_VUELA = pose(SR_TOPE, pelvis=(-.01, -.12, -.27), pelvis_r=(24, 0, 1), torso=(22, -40, 6), mano_r=(.48, .40, .08), mano_l=(.18, -.58, -.24), puno_l=.8, cabeza=(4, 2, 0))
+SR_DA_ = pose(D_DA_, pelvis=(.04, -.27, -.36), pelvis_r=(16, 38, -3), torso=(16, 46, -5), cabeza=(6, 2, 0), clav_r=(4, 38), mano_l=(.48, .46, -.22))
+SR_DA = lambda: mano_en(SR_DA_, "r", (-.02, -1.5, .95))
+SR_CLAVA = lambda: mano_en(pose(SR_DA_, pelvis=(.05, -.32, -.39), pelvis_r=(18, 44, -4), torso=(20, 54, -6)), "r", (.02, -1.6, .90))
+SR_SUBE = pose(D_SIGUE, pelvis=(.03, -.16, -.20), pelvis_r=(12, 24, -2), torso=(16, 30, -3), mano_l=(.46, .10, -.50))
+SR_I, SR_D = (.15, .80, 4), (.22, -.52, 30)
+golpe_serio = golpe_clip([(0, lambda: _rafaga(1)), (.14, SR_BAJA), (.26, SR_TOPE), (.335, SR_TOPE), (.385, SR_VUELA), (.44, SR_DA), (.56, SR_CLAVA), (.95, SR_CLAVA), (1.18, SR_SUBE), (1.45, VUELVE), (1.7, P0)], .44,
+    pasos(E1I, [(.31, .46, *SR_I, .13, -34, 16), (1.12, 1.36, *IZ0, .07, -20, 8)]), pasos(E1D, [(.32, .47, *SR_D, .10, -62, -52), (1.00, 1.20, *DE0, .07, -46, 0)]), ([0, .14, .30, .47, .95, 1.2], [-46, -40, -50, -60, -60, 0]))
+GOLPES = {"golpe": (1.2, golpe), "golpe_izq": (1.0, golpe_izq), "golpe_alto": (1.25, golpe_alto), "rafaga": (RAF_N * RAF_T, rafaga), "golpe_serio": (1.7, golpe_serio)}
 CLIPS = MOVIMIENTO | GOLPES
 
 def matrices(c):

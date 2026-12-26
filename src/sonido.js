@@ -16,5 +16,8 @@ export class Sonido {
   }
   derrumbe(f) { if (!this.x) return; const t = this.x.currentTime; this.#ruido(t + .1, 1.6, 'lowpass', 520, 60, .85 * f); this.#tono(t + .1, 1.1, 62, 26, .6 * f); for (let i = 0; i < 7; i++) this.#ruido(t + .2 + Math.random() * 1.1, .10, 'bandpass', 400 + Math.random() * 900, 260, .22 * f, 2.5); }
   rehacer(f) { if (!this.x || f < .03) return; const t = this.x.currentTime; this.#ruido(t, .95, 'bandpass', 240, 1300, .22 * f, 1.6); this.#ruido(t + .95, .10, 'lowpass', 700, 130, .4 * f); }
+  /** Puño de la ráfaga: seco y corto; el tono cambia para que no suene a máquina. */
+  golpecito(n) { if (!this.x) return; const t = this.x.currentTime, a = 1 + (n * 7 % 5 - 2) * .09; this.#ruido(t, .05, 'bandpass', 2300 * a, 700, .30, 1.1); this.#tono(t, .09, 210 * a, 60, .34, 'triangle'); }
+  explosion(f) { if (!this.x) return; const t = this.x.currentTime; this.#tono(t, 1.3, 90, 22, 1.0 * f); this.#ruido(t, 1.7, 'lowpass', 2600, 60, .8 * f); this.#ruido(t + .05, .5, 'bandpass', 3200, 300, .35 * f, .8); }
   paso(f) { if (!this.x) return; this.#ruido(this.x.currentTime, .07, 'lowpass', 520, 160, .10 * f); }
 }

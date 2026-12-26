@@ -4,7 +4,9 @@
 import * as THREE from 'three';
 import { Rotos } from './roto.js';
 import { Fisica, Cuerpo } from './fisica.js';
+import { RAFAGA, SERIO } from './heroe.js';
 
+const FUERZA = [1, 1.12, 1.55, .38, 2.6];      // directo, cruzado, gancho, cada puño de la lluvia y golpe serio; con superfuerza, por cinco
 export const RESTAURA = 60, VUELTA = 1;      // segundos hasta quedar como estaba, y cuánto dura la reconstrucción
 // aguante de un trozo de ~1,2 m, cuánto vuela sin apoyo (m), y rapidez a la que un bloque se parte al chocar
 const MAT = { piedra: { hp: 2.5, vuelo: 5.2, parte: 6.5 }, madera: { hp: 1.35, vuelo: 6, parte: 9 }, metal: { hp: 1.9, vuelo: 11, parte: 13 }, hoja: { hp: .45, vuelo: 9, parte: 99 }, pavimento: { hp: 2, vuelo: 9, parte: 99 } };
@@ -14,9 +16,9 @@ const az = (a, b) => a + Math.random() * (b - a), lim = (v, a, b) => v < a ? a :
 
 export class Destruccion {
   constructor(j, R, gltf, url) {
-    this.j = j; this.reloj = 0; this.I = new Set(); this.crecen = []; this.vuelven = new Set(); this.p = { cuerpos: 70, rotos: 48 }; this.tCarga = 0; this.tPolvo = 0; this.tSon = 0; this.pend = 0; this.suelos = R.terreno.u;
+    this.j = j; this.reloj = 0; this.nRaf = 0; this.I = new Set(); this.crecen = []; this.vuelven = new Set(); this.p = { cuerpos: 70, rotos: 48 }; this.tCarga = 0; this.tPolvo = 0; this.tSon = 0; this.pend = 0; this.suelos = R.terreno.u;
     this.rotos = new Rotos(gltf, url, R.tex, j.mundo.mod.sombra); j.escena.scene.add(this.rotos.grupo); j.mundo.rotos = this.rotos; j.mundo.alSoltar = s => { for (const i of [...this.I]) if (i.ent.sector === s.k) this.#cerrar(i); };
-    this.fisica = new Fisica({ suelo: (x, z) => j.escena.base(x, z), estaticos: (x, z, r, c) => this.#estaticos(x, z, r, c) }); this.#plaza(R); this.pav = this.rotos.cargar('pavimento').then(q => { if (q) for (const c of [1, 12, 13, 14]) this.rotos.variante(q, c); });
+    this.fisica = new Fisica({ suelo: (x, z) => j.escena.base(x, z), estaticos: (x, z, r, c) => this.#estaticos(x, z, r, c) }); this.#plaza(R); this.tri = this.#repartoPlaza(); this.pav = this.rotos.cargar('pavimento').then(q => { if (q) for (const c of [1, 12, 13, 14]) this.rotos.variante(q, c); });
   }
   calidad(p) { this.p = { cuerpos: p.cuerpos, rotos: p.rotos }; this.fisica.max = p.cuerpos; }
   // ------------------------------------------------------------ la plaza también se rompe
@@ -32,7 +34,7 @@ export class Destruccion {
   /** Esconde el original (o lo devuelve). Los edificios de la plaza son una sola malla: se anulan sus triángulos. */
   #mostrar(e, si) {
     if (e.A) { if (si) e.A[e.k + 7] = e.escala; else { e.escala = e.A[e.k + 7]; e.A[e.k + 7] = 0; } } else if (e.inst) { const [t, i] = e.inst; if (si) t.oculto.delete(i); else t.oculto.add(i); t.marca = '?'; }
-    else if (e.plaza !== undefined) { const T = this.tri ??= this.#repartoPlaza(); for (const { g, n, d } of T) { const a = g.index.array, o = g.userData.orig ??= a.slice(); for (let q = 0; q < d.length; q++) if (d[q] === e.plaza) for (let k = q * n; k < q * n + n; k++) a[k] = si ? o[k] : 0; g.index.needsUpdate = true; } }
+    else if (e.plaza !== undefined) { for (const { g, n, d } of this.tri) { const a = g.index.array, o = g.userData.orig ??= a.slice(); for (let q = 0; q < d.length; q++) if (d[q] === e.plaza) for (let k = q * n; k < q * n + n; k++) a[k] = si ? o[k] : 0; g.index.needsUpdate = true; } }
     this.j.mundo.vRoto++;
   }
   #repartoPlaza() {      // de qué edificio es cada triángulo: el mismo reparto que en blender/12_fracturas.py
@@ -64,13 +66,13 @@ export class Destruccion {
   // ------------------------------------------------------------ entradas: puñetazo y caída
   /** P = puño, D = dirección horizontal, DA = dirección con su alza. Devuelve lo que tocó, o null. */
   golpe(P, D, DA) {
-    const { heroe: h } = this.j, p = h.raiz.position, super_ = h.mov.fuerza, E = [1, 1.12, 1.55][h.nGolpe] * (super_ ? 5 : 1) * (1 + Math.min(.5, h.mov.v * .02)); H.set(p.x, P.y, p.z); const largo = Math.hypot(P.x - p.x, P.z - p.z) + (super_ ? 1.05 : .42), lado = V.set(D.z, 0, -D.x).clone(); let m = null, b = null;
+    const { heroe: h } = this.j, p = h.raiz.position, super_ = h.mov.fuerza, n = h.nGolpe, raf = n === RAFAGA, serio = n === SERIO, E = FUERZA[n] * (super_ ? 5 : 1) * (1 + Math.min(.5, h.mov.v * .02)), fx = !raf || this.nRaf++ % 4 === 0; H.set(p.x, P.y, p.z); const largo = Math.hypot(P.x - p.x, P.z - p.z) + (super_ ? serio ? 3 : 1.05 : .42), lado = V.set(D.z, 0, -D.x).clone(); let m = null, b = null;
     const L = this.#cerca(p.x, p.z, largo + .3).filter(e => e.y - .5 < P.y && (e.alto ?? 1e9) > P.y - 1.2);
     for (const [u, v] of [[0, 0], [.2, 0], [-.2, 0], [0, .24], [0, -.3]]) { W.copy(H).addScaledVector(lado, u); W.y += v; for (const c of this.fisica.l) { const l = c.espera > 0 ? null : rayoCuerpo(c, W, D, largo); if (l !== null && (!b || l < b.l)) b = { c, l, p: W.clone().addScaledVector(D, l) }; } for (const e of L) { const r = this.rotos.listo(e.tipo) ? this.#rayo(e, W, D, largo) : this.#rayoCaja(e, W, D, largo); if (r && (!m || r.l + Math.abs(u) + Math.abs(v) < m.l)) { m = r; m.l += Math.abs(u) + Math.abs(v); m.p = W.clone().addScaledVector(D, r.l - Math.abs(u) - Math.abs(v)); } } }
-    if (b && (!m || b.l < m.l)) { this.#empujar(b.c, b.p, DA, E); if (super_) this.#alrededor(b.p, DA, E * .8, null); this.#polvo(b.c.inst.R.mat, b.p, D, E, null); return { p: b.p, mat: b.c.inst.R.mat, E }; }
-    if (!m) { if (super_) this.#alrededor(P, DA, E * .8, null); if (super_ && h.nGolpe !== 2) this.crater(V.set(p.x + D.x * 1.5, p.y, p.z + D.z * 1.5).clone(), 1.25, .5); return null; }
-    this.#recibir(m.e, m.p, DA, E, super_ ? 1 + E * .27 : .62, m.n); if (super_) { this.#alrededor(m.p, DA, E * .8, m.e); this.crater(V.set(p.x + D.x * .4, p.y, p.z + D.z * .4).clone(), .9 + E * .06, .35); }
-    const R = this.rotos.listo(m.e.tipo), mat = R?.mat ?? 'piedra'; this.#polvo(mat, m.p, D, E, m.n); return { p: m.p, mat, E };
+    if (b && (!m || b.l < m.l)) { this.#empujar(b.c, b.p, DA, E); if (super_ && !raf) this.#alrededor(b.p, DA, E * .8, null); if (fx) this.#polvo(b.c.inst.R.mat, b.p, D, E, null); return { p: b.p, mat: b.c.inst.R.mat, E }; }
+    if (!m) { if (super_ && !raf) this.#alrededor(P, DA, E * .8, null); if (super_ && !raf && n !== 2) this.crater(V.set(p.x + D.x * 1.5, p.y, p.z + D.z * 1.5).clone(), 1.25, .5); return null; }
+    this.#recibir(m.e, m.p, DA, E, super_ ? 1 + E * .27 : .62, fx ? m.n : null); if (super_ && !raf) { this.#alrededor(m.p, DA, E * .8, m.e); this.crater(V.set(p.x + D.x * .4, p.y, p.z + D.z * .4).clone(), .9 + E * .06, .35); }
+    const R = this.rotos.listo(m.e.tipo), mat = R?.mat ?? 'piedra'; if (fx) this.#polvo(mat, m.p, D, E, m.n); return { p: m.p, mat, E };
   }
   /** La superfuerza alcanza también a lo que esté junto al punto de impacto. */
   #alrededor(p, d, E, menos) { for (const e of this.#cerca(p.x, p.z, .7 + E * .2)) if (e !== menos && p.y > e.y - 1 && p.y < (e.alto ?? 1e9) + 1) this.#recibir(e, p, d, E, .9 + E * .3, null, 0); }

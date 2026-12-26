@@ -20,8 +20,10 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 | Carrera | Botón de doble flecha (se apaga sola al soltar el joystick) | E |
 | Superfuerza | Botón del rayo (encender y apagar) | Q |
 | Golpe | Botón del puño (pulsar seguido encadena directo, cruzado y ascendente) | Espacio o J |
+| Elegir golpe | Mantener el puño abre el menú: **Golpe serio**, **Lluvia de puños** (2,4 s, se puede girar) o **Gancho arriba**. Deslizar hasta la opción y soltar, o soltar y tocarla | Mantener Espacio o J; 1, 2, 3 |
+| Cámara lenta (mitad de velocidad) | Botón del reloj de arena (encender y apagar) | L |
 
-- **Superfuerza**: con Carrera llega a 80 m/s (288 km/h); el salto sube unos 9 m, se dirige en el aire y cae con onda expansiva. Se puede apagar en cualquier momento.
+- **Superfuerza**: con Carrera llega a 80 m/s (288 km/h); el salto sube unos 9 m, se dirige en el aire y cae con onda expansiva. Se puede apagar en cualquier momento. Mirando a un edificio cercano, el salto calcula solo la fuerza para caer en su azotea (hasta las torres más altas); con la palanca hacia atrás se cancela.
 - **Ajustes**: sensibilidad de la cámara (se recuerda), sonido y **Calidad**: Alta, Rendimiento o Ligera. El juego nunca la baja solo; si va por debajo de 40 FPS durante unos segundos, lo sugiere.
 - `?fps=1` muestra FPS, llamadas de dibujo, triángulos y piezas instanciadas visibles. `?calidad=rendimiento` (o `ligera`) fuerza el perfil.
 
@@ -41,7 +43,7 @@ Un mapa continuo de 4 × 4 km que empieza en la plaza: casco antiguo, ensanche, 
 Edificios, casas, torres, árboles, rocas, farolas, vehículos, mobiliario y pavimento se rompen con los puñetazos y la caída de superfuerza.
 
 - **Preparado en Blender**: `12_fracturas.py` corta cada modelo en trozos irregulares (Voronoi) conservando forma, color y textura, con grosor de muro, forjados e interior de hormigón, ladrillo o madera. Un GLB por tipo en `assets/mundo/fracturas/`, que se carga al acercarse.
-- **Golpe**: se busca el triángulo exacto que toca el puño. Desde ahí salen las grietas y el daño; se suelta lo que no aguanta y se desploma lo que queda sin apoyo. Un golpe normal deja una marca (varios en el mismo sitio sí rompen); con superfuerza abre un boquete.
+- **Golpe**: se busca el triángulo exacto que toca el puño. Desde ahí salen las grietas y el daño; se suelta lo que no aguanta y se desploma lo que queda sin apoyo. Un golpe normal deja una marca (varios en el mismo sitio sí rompen); con superfuerza abre un boquete. La lluvia de puños acumula muchos golpes pequeños y el golpe serio es el que más derrumba (`FUERZA` en `src/destruccion.js`).
 - **Física** propia (`src/fisica.js`): solo existen los trozos sueltos, con caja, giro, rebote y rozamiento según el material; al quedarse quietos se duermen. Los trozos pesados dañan lo que golpean.
 - **Restauración**: 60 s después del último impacto en esa sección (`RESTAURA` en `src/destruccion.js`), con 1 s de reconstrucción. Si el jugador está dentro, espera a que salga. Si el sector se descarga por lejanía, vuelve entero.
 - **Límites por perfil** (`cuerpos` y `rotos` en `src/calidad.js`): trozos en movimiento y objetos rotos a la vez. Si se pasa, se restaura antes el objeto roto más lejano.
@@ -56,7 +58,9 @@ src/materiales.js           sombreado anime: héroe, contorno, cara, escenario, 
 src/heroe.js                modelo, expresiones, muelles de faja y coleta
 src/movimiento.js           aceleración, giro, gravedad, colisiones y elección de animación
 src/pies.js                 pies clavados al suelo y ajuste a los bordillos
-src/golpe.js                puñetazos: efectos en cada momento (carga, salida, impacto, pausa) y encadenado
+src/golpe.js                puñetazos: efectos en cada momento (carga, salida, impacto, pausa), encadenado, ráfaga y golpe final
+src/punos.js                los puños múltiples de la ráfaga (copias instanciadas del brazo del héroe)
+herramientas/azoteas.mjs    completa la colisión de las azoteas en mundo.json; repetir tras blender/11_mundo.py
 src/destruccion.js          daño, derrumbes, cráteres y restauración a los 60 s
 src/roto.js                 carga y dibujo de los modelos fracturados
 src/fisica.js               cuerpos rígidos de los escombros
@@ -110,7 +114,7 @@ Los `modulos_*.blend` se abren directamente. Tras `09`, hay que comprimir los GL
 
 ## Animaciones
 
-Reposo, caminar, trotar, correr, girar (izq./der.), frenar (izq./der.), salto (preparar, subir, caer, aterrizar), tres golpes (`golpe`, `golpe_izq`, `golpe_alto`) y superfuerza: carrera extrema, derrape y salto gigante (preparar, subir, caer, aterrizar). Están en `heroe.blend` como pistas NLA y en `heroe.glb`.
+Reposo, caminar, trotar, correr, girar (izq./der.), frenar (izq./der.), salto (preparar, subir, caer, aterrizar), tres golpes (`golpe`, `golpe_izq`, `golpe_alto`), ráfaga en bucle (`rafaga`), golpe final (`golpe_serio`) y superfuerza: carrera extrema, derrape y salto gigante (preparar, subir, caer, aterrizar). Están en `heroe.blend` como pistas NLA y en `heroe.glb`.
 
 Para cambiarlas sin rehacer el modelo, edita `blender/poses.py` y ejecuta:
 

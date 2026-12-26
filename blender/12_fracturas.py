@@ -20,6 +20,7 @@ from mathutils.geometry import tessellate_polygon
 AQUI = os.path.dirname(os.path.abspath(__file__)); SAL = f"{AQUI}/../assets/mundo/fracturas"; os.makedirs(SAL, exist_ok=True)
 _a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; PEDIDO = [a for a in _a if not a.startswith("-")]
 MUNDO = json.load(open(f"{AQUI}/../assets/mundo/mundo.json")); PLAZA = json.load(open(f"{AQUI}/../assets/plaza.json")); TIPOS = MUNDO["tipos"]
+for _t in TIPOS.values(): _t["b"] = [b for b in _t["b"] if len(b) < 11]; _t["c"] = [c for c in _t["c"] if len(c) < 7]      # sin las cajas de azotea que añade azoteas.mjs
 HORM, LADRI, MADERA, REVOQUE = (.66, .62, .58), (.72, .40, .31), (.83, .63, .40), (.80, .76, .71)
 
 # clase, material físico, tamaño del trozo (m) a la altura del puño, tamaño arriba
