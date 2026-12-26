@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { matEscenario, matContorno } from './materiales.js';
 import { CAPA_SOMBRA } from './escena.js';
+import { GRAVEDAD } from './movimiento.js';
 
 const DEF = { bloque: { r: .56, h: .5, m: 1.6, rompe: 'bloque_roto' }, caja: { r: .50, h: .435, m: .8, rompe: 'caja_rota' }, barril: { r: .33, h: .45, m: .7 }, cono: { r: .22, h: .35, m: .3 } };
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), az = (a, b) => a + Math.random() * (b - a);
@@ -38,7 +39,7 @@ export class Objetos {
   #despertar() { for (const o of this.lista) if (o.duerme && o.vida > 0 && o.p.y > this.y0 + o.d.h + .1 && !this.lista.some(b => b !== o && b.vida > 0 && b.duerme && b.p.y < o.p.y - .2 && Math.hypot(b.p.x - o.p.x, b.p.z - o.p.z) < .75)) { o.duerme = false; o.quieto = 0; } }
   chocar(p, r) { for (const o of this.lista) { if (o.vida <= 0 || !o.duerme || o.p.y > this.y0 + 1.6) continue; const dx = p.x - o.p.x, dz = p.z - o.p.z, l = Math.hypot(dx, dz), R = r + o.d.r; if (l < R && l > 1e-4) { p.x = o.p.x + dx / l * R; p.z = o.p.z + dz / l * R; } } }
   #paso(b, r, h, dt, escena) {
-    b.v.y -= 20 * dt; const p = b.g.position; p.addScaledVector(b.v, dt); const l = b.w.length(); if (l > .02) b.g.quaternion.premultiply(Q.setFromAxisAngle(V.copy(b.w).divideScalar(l), l * dt)).normalize();
+    b.v.y -= GRAVEDAD * dt; const p = b.g.position; p.addScaledVector(b.v, dt); const l = b.w.length(); if (l > .02) b.g.quaternion.premultiply(Q.setFromAxisAngle(V.copy(b.w).divideScalar(l), l * dt)).normalize();
     const x = p.x, z = p.z; if (escena.chocar(p, r)) { if (Math.abs(p.x - x) > 1e-4) b.v.x *= -.4; if (Math.abs(p.z - z) > 1e-4) b.v.z *= -.4; } const y = escena.altura(p.x, p.z) + h; if (p.y < y) { p.y = y; if (b.v.y < -1.6) { b.v.y *= -.34; b.w.multiplyScalar(.62); b.v.x *= .8; b.v.z *= .8; return true; } b.v.y = 0; const k = Math.exp(-6 * dt); b.v.x *= k; b.v.z *= k; b.w.multiplyScalar(Math.exp(-9 * dt)); } return false;
   }
   actualizar(dt, escena, heroe) {

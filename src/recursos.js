@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const RUTA = new URL('../assets/', import.meta.url);
-export const url = n => (globalThis.SUPERFUERZA_RECURSOS?.[n]) ?? new URL(n, RUTA).href;
+export const url = (n, version = '') => (globalThis.SUPERFUERZA_RECURSOS?.[n]) ?? new URL(n + version, RUTA).href;
 export async function cargarTodo(renderer, progreso) {
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), tl = new THREE.TextureLoader(); let n = 0;
   const TEX = ['adoquin', 'acera', 'asfalto', 'ladrillo', 'revoque', 'mosaico', 'letreros', 'teja', 'hojas', 'luz_suelo', 'luz_edificios', 'cielo', 'humo', 'grieta'];
@@ -17,7 +17,7 @@ export async function cargarTodo(renderer, progreso) {
     if (k.startsWith('luz')) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = aniso;
     R.tex[k] = t; listo();
   };
-  const [h, p, o, j] = await Promise.all([gltf.loadAsync(url('heroe.glb')).then(listo), gltf.loadAsync(url('plaza.glb')).then(listo), gltf.loadAsync(url('objetos.glb')).then(listo), fetch(url('plaza.json')).then(r => r.json()).then(listo), ...TEX.map(textura)]);
+  const [h, p, o, j] = await Promise.all([gltf.loadAsync(url('heroe.glb', '?v=2')).then(listo), gltf.loadAsync(url('plaza.glb')).then(listo), gltf.loadAsync(url('objetos.glb')).then(listo), fetch(url('plaza.json')).then(r => r.json()).then(listo), ...TEX.map(textura)]);
   R.heroe = h; R.plaza = p; R.objetos = o; R.datos = j;
   // mapa de sol en memoria de CPU: se consulta en cada paso del héroe
   const im = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url('mapa_sol.png'); }), c = document.createElement('canvas'); c.width = im.width; c.height = im.height;

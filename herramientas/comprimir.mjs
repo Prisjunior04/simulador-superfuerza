@@ -14,6 +14,8 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
 const doc = await io.read(ent);
 await doc.transform(weld());
 for (const m of doc.getRoot().listMeshes()) { const a = ALIGERAR[m.getName()]; if (a) for (const p of m.listPrimitives()) { const n = p.getIndices().getCount() / 3; simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ...a }); console.log(m.getName(), n, '->', p.getIndices().getCount() / 3, 'triángulos'); } }
+// Pistas que el juego no usa: escalas, posiciones (salvo la pelvis) y los huesos que mueven los muelles.
+for (const a of doc.getRoot().listAnimations()) for (const c of a.listChannels()) { const n = c.getTargetNode()?.getName() ?? '', p = c.getTargetPath(); if (p === 'scale' || /^(faja|coleta)/.test(n) || (p === 'translation' && n !== 'pelvis')) { const s = c.getSampler(); c.dispose(); s.dispose(); } }
 await doc.transform(dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.TEXTURE] }),   // sin fusionar materiales: su nombre elige el sombreador
   weld(), resample({ tolerance: 1e-4 }), prune({ keepAttributes: true, keepLeaves: true }),
   meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeNormal: 10, quantizeTexcoord: 14, quantizeColor: 8, quantizeWeight: 8 }));

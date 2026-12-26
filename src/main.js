@@ -29,11 +29,11 @@ async function iniciar() {
   aplicar(perfil); addEventListener('resize', medir); bCal.onclick = () => { const n = perfil === 'alta' ? 'rendimiento' : 'alta'; aplicar(n); recordar(n); $('#aviso').hidden = true; bCal.blur(); }; bSon.onclick = () => { sonido.iniciar(); const s = sonido.alternar(); bSon.textContent = 'Sonido: ' + (s ? 'Sí' : 'No'); bSon.setAttribute('aria-pressed', s); bSon.blur(); };
   addEventListener('pointerdown', () => sonido.iniciar()); addEventListener('keydown', () => sonido.iniciar(), { once: true });
   lienzo.addEventListener('webglcontextlost', e => { e.preventDefault(); fallo('Se perdió el contexto gráfico. Recarga la página.'); });
-  const quiere = new THREE.Vector3(), dir = new THREE.Vector3(), foco = new THREE.Vector3(), verFps = params.has('fps') ? $('#fps') : null; if (verFps) verFps.hidden = false; let faseP = 0;
+  const quiere = new THREE.Vector3(), dir = new THREE.Vector3(), foco = new THREE.Vector3(), verFps = params.has('fps') ? $('#fps') : null; if (verFps) verFps.hidden = false;
   j.paso = real => {
     const e = control.leer(), s = Math.sin(camara.az), c = Math.cos(camara.az); quiere.set(e.x * c + e.y * s, 0, -e.x * s + e.y * c); if (e.golpe) golpe.iniciar(quiere);
-    const dt = real * golpe.ritmo(real); U.uTiempo.value += dt; heroe.actualizar(dt, quiere, escena, U.uTiempo.value); objetos.chocar(heroe.raiz.position, .34); golpe.actualizar(dt); objetos.actualizar(dt, escena, heroe.raiz.position);
-    const f = Math.floor(heroe.fase * 2 + .15); if (f !== faseP && heroe.rapidez > 1) { faseP = f; const k = heroe.rapidez / 5.8; sonido.paso(k); if (k > .7) fx.polvoPaso(heroe.raiz.position, dir.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo))); }
+    const dt = real * golpe.ritmo(real); U.uTiempo.value += dt; heroe.actualizar(dt, quiere, escena, U.uTiempo.value, objetos, e.salto); golpe.actualizar(dt); objetos.actualizar(dt, escena, heroe.raiz.position);
+    const k = heroe.mov.pisada; if (k) { sonido.paso(Math.min(1, k)); if (k > .7) { fx.polvoPaso(heroe.raiz.position, dir.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo))); if (k > 1) fx.polvoPaso(heroe.raiz.position, dir.negate()); } }
     fx.humoM.material.uniforms.uLuz.value = heroe.enSol; camara.actualizar(real, heroe, e.giro, escena, golpe.carga()); fx.actualizar(dt, real, camara.c);
   };
   j.dibujar = () => { renderer.info.reset(); foco.copy(heroe.raiz.position).add(dir.set(-Math.sin(camara.az) * 1.4, .6, -Math.cos(camara.az) * 1.4)); escena.inst.actualizar(camara.c, escena.lod); contacto.actualizar(escena, heroe); escena.sombra(renderer, foco); renderer.render(escena.scene, camara.c); };

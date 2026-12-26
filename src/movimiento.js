@@ -1,0 +1,91 @@
+// Movimiento del héroe: aceleración, giro, gravedad, colisiones, y qué animación toca en cada momento.
+// Todo avanza con el tiempo transcurrido: a 30, 60 o 120 FPS se recorre y se salta lo mismo.
+import * as THREE from 'three';
+
+export const GRAVEDAD = 20;                                  // la misma para el héroe y los objetos
+const V_CAMINAR = 1.6, V_CORRER = 5.8, FRENADA = 13;         // V_CORRER y FRENADA son las de blender/poses.py
+const V_SALTO = 6.6;                                         // sube 1,09 m; 0,66 s en el aire
+const RADIO = .38, PASO_FISICA = 1 / 90, RAD_CICLO = 100 * Math.PI / 180;      // radianes que gira el cuerpo en un ciclo de "girar"
+// velocidad y metros por ciclo de cada marcha (la zancada la imprime blender/08_movimiento.py)
+const MARCHAS = [['caminar', V_CAMINAR, 1.262], ['trotar', 3.5, 2.048], ['correr', V_CORRER, 2.848]];
+const UNICOS = ['frenar_izq', 'frenar_der', 'salto_preparar', 'salto_subir', 'salto_caer', 'salto_aterrizar'];
+const lim = THREE.MathUtils.clamp, suave = THREE.MathUtils.smoothstep, vuelta = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+export class Movimiento {
+  constructor(a) {
+    this.a = a; this.v = 0; this.ac = 0; this.w = 0; this.vy = 0; this.rapidez = 0; this.fase = 0; this.faseGiro = 0; this.ladeo = 0; this.modo = 'suelo'; this.t = 0; this.pedido = 0; this.golpeSuelo = 0; this.pisada = 0; this.sentido = 1; this.y = null;
+    this.peso = {}; this.dur = {}; for (const n of ['reposo', 'caminar', 'trotar', 'correr', 'girar_izq', 'girar_der', ...UNICOS]) { const c = a[n]; this.dur[n] = c.getClip().duration; this.peso[n] = n === 'reposo' ? 1 : 0; c.play(); if (n !== 'reposo') c.timeScale = 0; if (UNICOS.includes(n)) { c.setLoop(THREE.LoopOnce); c.clampWhenFinished = true; } c.setEffectiveWeight(this.peso[n]); }
+    this.meta = { ...this.peso };
+  }
+  get enSuelo() { return this.modo !== 'aire' && this.modo !== 'prepara'; }
+  /** Un salto por pulsación: el pedido caduca enseguida, así que mantener el botón no repite. */
+  pedirSalto() { this.pedido = .12; }
+  #pasa(m) { this.modo = m; this.t = 0; }
+
+  mover(h, dt, quiere, m, escena, objetos) {
+    const p = h.raiz.position; this.y ??= p.y; this.pisada = 0; this.pedido -= dt; const x0 = p.x, z0 = p.z;
+    const n = Math.max(1, Math.ceil(dt / PASO_FISICA - 1e-6)), d = dt / n; for (let i = 0; i < n && d > 0; i++) this.#paso(h, d, quiere, m, escena, objetos, p);
+    // rapidez real: contra una pared las piernas no siguen corriendo
+    if (dt > 1e-4) { const r = ((p.x - x0) * Math.sin(h.rumbo) + (p.z - z0) * Math.cos(h.rumbo)) / dt; this.rapidez += (lim(r, 0, this.v + .01) - this.rapidez) * (1 - Math.exp(-22 * dt)); if (r < this.v - .4 && this.enSuelo) this.v = Math.max(0, this.v + (Math.max(r, 0) - this.v) * (1 - Math.exp(-14 * dt))); }
+  }
+  #paso(h, dt, quiere, m, escena, objetos, p) {
+    this.t += dt; const mueve = m > .08 && !h.ocupado, dif = mueve ? vuelta(Math.atan2(quiere.x, quiere.z) - h.rumbo) : 0, ad = Math.abs(dif);
+    let vm = !mueve ? 0 : m < .55 ? V_CAMINAR : V_CAMINAR + (m - .55) / .45 * (V_CORRER - V_CAMINAR), wm = 0;
+    // ---- cambios de estado
+    const M = this.modo;
+    if (this.enSuelo && this.pedido > 0 && !h.ocupado && h.pGolpe < .3) { this.pedido = 0; this.tPrep = this.v > 2.5 ? .07 : .12; this.#pasa('prepara'); }
+    else if (M === 'prepara' && this.t >= this.tPrep) { this.vy = V_SALTO; this.#pasa('aire'); }
+    else if (h.ocupado && this.enSuelo) this.modo = 'suelo';
+    else if ((M === 'suelo' || M === 'aterriza' && this.t > .12) && this.v > 3.2 && (!mueve || ad > 2.0)) { this.primero = this.fase % 1 < .5 ? 'frenar_der' : 'frenar_izq'; this.#pasa('frena'); this.t = Math.max(0, (V_CORRER - this.v) / FRENADA); }      // el clip entra en el punto que corresponde a la velocidad
+    else if (M === 'frena' && mueve && (ad < 1.6 || this.v < 1.5)) this.#pasa('suelo');
+    else if (M === 'frena' && this.t >= this.dur.frenar_izq) this.#pasa('suelo');
+    else if (M === 'suelo' && ad > .95 && this.v < 1.55) { this.sentido = Math.sign(dif); this.#pasa('gira'); }
+    else if (M === 'gira' && (!mueve || ad < .6)) this.#pasa('suelo');
+    else if (M === 'aterriza' && (this.t >= this.dur.salto_aterrizar || mueve && this.t > .14)) this.#pasa('suelo');
+    const E = this.modo;
+    // ---- giro: el cuerpo mira hacia donde va; rápido en parado, amplio al correr
+    if (mueve && E !== 'frena') {
+      let dd = dif; if (E === 'gira' && ad > 2.6 && Math.sign(dif) !== this.sentido) dd += this.sentido * 2 * Math.PI;      // no duda entre los dos lados en la media vuelta
+      const tope = E === 'aire' ? 1.6 : E === 'prepara' ? 2.5 : E === 'gira' ? 6.6 : THREE.MathUtils.lerp(6.2, 3.7, suave(this.v, 1.5, 5.5)); wm = lim(dd * 9, -tope, tope);
+    }
+    this.w += (wm - this.w) * (1 - Math.exp(-(h.ocupado ? 40 : 20) * dt)); if (h.ocupado) this.w = 0; h.rumbo += this.w * dt;
+    // ---- velocidad: arranque progresivo, curvas más lentas y frenado constante
+    if (E === 'aire') { const a = mueve ? lim((vm * Math.max(0, Math.cos(dif)) - this.v) * 4, -3.5, 3.5) : -1.2; this.v = Math.max(0, this.v + a * dt); this.ac = 0; }
+    else if (E === 'frena') { this.v = Math.max(0, this.v - FRENADA * dt); this.ac = -FRENADA; }
+    else {
+      if (E === 'gira') vm = 0; else if (E === 'prepara') vm = this.v * .97; else { if (E === 'aterriza') vm = this.t < .14 ? this.v * .9 : vm; vm *= 1 - .62 * suave(ad, .35, 1.7); }
+      const am = h.ocupado ? -this.v * 13 : lim((vm - this.v) * 9, -11, this.v < V_CAMINAR ? 9.5 : 12); this.ac += (am - this.ac) * (1 - Math.exp(-(am < this.ac ? 30 : 16) * dt)); const va = this.v; this.v = Math.max(0, this.v + this.ac * dt); if ((va - vm) * (this.v - vm) < 0) { this.v = vm; this.ac = 0; }
+    }
+    p.x += Math.sin(h.rumbo) * this.v * dt; p.z += Math.cos(h.rumbo) * this.v * dt; objetos.chocar(p, .34); escena.chocar(p, RADIO);      // los muros mandan siempre
+    // ---- vertical: gravedad con integración exacta; el suelo es el límite
+    const suelo = escena.altura(p.x, p.z);
+    if (E === 'aire') {
+      p.y += this.vy * dt - .5 * GRAVEDAD * dt * dt; this.vy -= GRAVEDAD * dt;
+      if (this.vy <= 0 && p.y <= suelo) { this.golpeSuelo = -this.vy; p.y = suelo; this.vy = 0; this.pisada = 1.2; this.v *= .86; this.fase = .97; this.#pasa('aterriza'); }
+      else if (p.y < suelo) p.y = suelo;
+    } else p.y += (suelo - p.y) * (1 - Math.exp(-16 * dt));      // bordillos: 16 cm repartidos en el paso; los pies se ajustan en pies.js
+  }
+
+  /** Pesos y tiempos de los clips. libre = parte del cuerpo que no ocupa el golpe. */
+  animar(dt, libre) {
+    const { a, meta: M, peso: P, dur: D, modo: E } = this, v = this.rapidez; for (const k in M) M[k] = 0; let r = 13;
+    // marcha: dos clips vecinos con la misma fase; la fase avanza con los metros recorridos
+    let zan = MARCHAS[0][2]; const anda = suave(v, .08, 1.0), g = MARCHAS, i = v < g[1][1] ? 0 : 1, k = lim((v - g[i][1]) / (g[i + 1][1] - g[i][1]), 0, 1); zan = g[i][2] + (g[i + 1][2] - g[i][2]) * k;
+    if (E === 'suelo') { M[g[i][0]] = anda * (1 - k); M[g[i + 1][0]] = anda * k; M.reposo = 1 - anda; r = v > .6 ? 15 : 9; }
+    else if (E === 'gira') { M[this.sentido > 0 ? 'girar_izq' : 'girar_der'] = 1; r = 18; }
+    else if (E === 'frena') { M[this.primero] = 1; r = 20; }
+    else if (E === 'prepara') { M.salto_preparar = 1; r = 34; }
+    else if (E === 'aire') { M[this.vy > 0 ? 'salto_subir' : 'salto_caer'] = 1; r = 30; }
+    else { M.salto_aterrizar = 1; r = 34; }
+    let s = 0; const q = 1 - Math.exp(-r * dt); for (const n in M) { P[n] += (M[n] - P[n]) * q; if (P[n] < .002) P[n] = 0; s += P[n]; } for (const n in M) a[n].setEffectiveWeight((P[n] /= s) * libre);
+    // pisadas en el instante del contacto
+    const f0 = this.fase; if (E === 'suelo' && v > .05) this.fase += v * dt / zan; else if (E === 'suelo' && anda === 0) this.fase = 0; if (E === 'suelo' && v > 1 && Math.floor(this.fase * 2) !== Math.floor(f0 * 2)) this.pisada = Math.max(this.pisada, v / V_CORRER); this.fase %= 1;
+    for (const [n] of MARCHAS) a[n].time = this.fase * D[n];
+    this.faseGiro = (this.faseGiro + Math.abs(this.w) * dt / RAD_CICLO) % 1; if (P.girar_izq + P.girar_der < .02) this.faseGiro = .02; a.girar_izq.time = a.girar_der.time = this.faseGiro * D.girar_izq;
+    // los clips únicos siguen a la física, no a un reloj propio
+    const pon = (n, t) => { const c = a[n]; c.paused = false; c.enabled = true; c.time = lim(t, 0, D[n] - 1e-4); };
+    if (E === 'frena') pon(this.primero, this.t); if (E === 'prepara') pon('salto_preparar', this.t / this.tPrep * D.salto_preparar); if (E === 'aterriza') pon('salto_aterrizar', this.t);
+    if (E === 'aire') { if (this.vy > 0) pon('salto_subir', (1 - this.vy / V_SALTO) * D.salto_subir); else pon('salto_caer', -this.vy / V_SALTO * D.salto_caer); }
+    const l = E === 'suelo' ? lim(-this.w * v * .011, -.17, .17) : 0; this.ladeo += (l - this.ladeo) * (1 - Math.exp(-9 * dt));      // se inclina hacia dentro de la curva
+  }
+}

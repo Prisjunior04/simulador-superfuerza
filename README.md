@@ -16,6 +16,7 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 |---|---|---|
 | Moverse | Arrastrar en la mitad izquierda (poco = caminar, mucho = correr) | WASD o flechas, Shift = caminar |
 | Cámara | Arrastrar en la mitad derecha | Arrastrar con el ratón |
+| Saltar | Botón de las flechas (un salto por toque) | K |
 | Golpe | Botón del puño | Espacio o J |
 
 - Botón **Calidad**: Alta o Rendimiento. El juego nunca la baja solo; si va por debajo de 40 FPS durante unos segundos, lo sugiere.
@@ -27,7 +28,9 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 index.html, css/            página e interfaz mínima
 src/main.js                 arranque y bucle
 src/materiales.js           sombreado anime: héroe, contorno, cara, escenario, follaje, cielo
-src/heroe.js                animaciones, expresiones, muelles de faja y coleta
+src/heroe.js                modelo, expresiones, muelles de faja y coleta
+src/movimiento.js           aceleración, giro, gravedad, colisiones y elección de animación
+src/pies.js                 pies clavados al suelo y ajuste a los bordillos
 src/golpe.js                tiempos del puñetazo (anticipación, salida, impacto, pausa)
 src/efectos.js              humo, ondas, trazos, grietas, escombros (reservas fijas)
 src/objetos.js              bloques, cajas, barriles y conos: empuje y rotura
@@ -59,11 +62,25 @@ Si retocas `heroe.blend` a mano, exporta a GLB con las pistas NLA y pásalo por 
 | `cabeza.py` | Rostro (párpados, pestañas, cejas, boca, dientes, orejas), expresiones y pelo por mechones. Lo usa `01_heroe.py` |
 | `01_heroe.py` | Cuerpo, guantes, ropa (pantalón con simulación de tela), rodilleras, botas, pesos |
 | `02_pintar.py` | UV, atlas de color único (piel, ojos, pelo, ropa), oclusión. `RAPIDO=1` para iterar |
-| `03_animar_exportar.py` | Esqueleto, reposo, caminar, correr, golpe, GLB |
+| `poses.py` | Todas las animaciones, por poses y huellas. Lo usan `03` y `08` |
+| `03_animar_exportar.py` | Esqueleto, animaciones, GLB |
 | `04_texturas.py` | Piedra, ladrillo, tejas, hojas, letreros, cielo |
 | `05_plaza.py` | Ciudad, piezas repetidas, horneado de luz, objetos rompibles. Unos 7 minutos con 4 núcleos; `--rapido` para iterar en 1 |
 | `06_efectos.py` | Humo y grietas |
 | `07_reexportar_plaza.py` | Exporta la plaza desde el .blend sin rehornear la luz (después, comprimir) |
+
+## Animaciones
+
+Reposo, caminar, trotar, correr, girar (izq./der.), frenar (izq./der.), salto (preparar, subir, caer, aterrizar) y golpe. Están en `heroe.blend` como pistas NLA y en `heroe.glb`.
+
+Para cambiarlas sin rehacer el modelo, edita `blender/poses.py` y ejecuta:
+
+```bash
+cd blender && python3 08_movimiento.py        # o: blender -b -P 08_movimiento.py
+cd ../herramientas && node comprimir.mjs ../assets/heroe.glb /tmp/heroe.glb && mv /tmp/heroe.glb ../assets/heroe.glb
+```
+
+`08_movimiento.py` reescribe las pistas de movimiento de `heroe.blend` (no el golpe). Si cambian las zancadas que imprime, la velocidad de carrera o la frenada, copia los valores en `src/movimiento.js`: de ahí sale que los pies no resbalen. Al publicar un `heroe.glb` nuevo, sube el número `?v=` en `src/recursos.js`.
 
 ## Personaje
 

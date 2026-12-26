@@ -9,6 +9,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #golpe:active, #golpe.activa { transform: translateY(5px); box-shadow: 0 1px 0 rgb(80 20 14 / .55); }
 #golpe svg { width: 60px; height: 60px; fill: var(--crema); stroke: #7d2417; stroke-width: 2.6; stroke-linejoin: round; stroke-linecap: round; }
 #golpe path + path { fill: none; }
+#salto { position: fixed; right: calc(134px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 66px; height: 66px; border-radius: 50%; border: 3px solid var(--crema); background: rgb(23 66 77 / .78); touch-action: none; transition: transform .06s; }
+#salto.activa { transform: translateY(3px); }
+#salto svg { width: 34px; height: 34px; fill: none; stroke: var(--crema); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
 #barra { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); display: flex; gap: 8px; align-items: center; }
 #barra button, #aviso button { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 0; background: rgb(23 50 60 / .72); color: var(--crema); font: inherit; }
 button:focus-visible { outline: 3px solid #f0b44c; outline-offset: 3px; }
