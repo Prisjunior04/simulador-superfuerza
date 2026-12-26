@@ -33,8 +33,9 @@ async function iniciar() {
   control.alCambiar = si => { if (si) { sonido.iniciar(); sonido.carga(); if (heroe.mov.enSuelo) fx.anilloPolvo(foco.copy(heroe.raiz.position), .4, 8, 2.4, .2); } };
   addEventListener('pointerdown', () => sonido.iniciar()); addEventListener('keydown', () => sonido.iniciar(), { once: true });
   lienzo.addEventListener('webglcontextlost', e => { e.preventDefault(); fallo('Se perdió el contexto gráfico. Recarga la página.'); });
-  const vel = new THREE.Vector3(), quiere = new THREE.Vector3(), dir = new THREE.Vector3(), foco = new THREE.Vector3(), verFps = params.has('fps') ? $('#fps') : null; if (verFps) verFps.hidden = false; let tPolvo = 0, prev = 'suelo';
+  const vel = new THREE.Vector3(), quiere = new THREE.Vector3(), dir = new THREE.Vector3(), foco = new THREE.Vector3(), verFps = params.has('fps') ? $('#fps') : null; if (verFps) verFps.hidden = false; let tPolvo = 0, prev = 'suelo', tiempo = 1;
   j.paso = real => {
+    tiempo += ((control.lento ? .5 : 1) - tiempo) * (1 - Math.exp(-10 * real)); real *= tiempo;      // cámara lenta: todo el juego va a la mitad, con entrada suave
     const p0 = heroe.raiz.position; vel.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo)).multiplyScalar(heroe.mov.v); mundo.actualizar(p0, vel); escena.ref = p0.y; const e = control.leer(), s = Math.sin(camara.az), c = Math.cos(camara.az); quiere.set(e.x * c + e.y * s, 0, -e.x * s + e.y * c); if (e.golpe) golpe.iniciar(quiere);
     heroe.mov.carrera = control.carrera; heroe.mov.fuerza = control.fuerza; const dt = real * golpe.ritmo(real); U.uTiempo.value += dt; heroe.actualizar(dt, quiere, escena, U.uTiempo.value, objetos, e.salto); golpe.actualizar(dt); objetos.actualizar(dt, escena, heroe.raiz.position);
     const mv = heroe.mov, p = heroe.raiz.position, v = heroe.rapidez, k = mv.pisada; dir.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo));

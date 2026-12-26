@@ -20,6 +20,7 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 | Carrera | Botón de doble flecha (se apaga sola al soltar el joystick) | E |
 | Superfuerza | Botón del rayo (encender y apagar) | Q |
 | Golpe | Botón del puño (pulsar seguido encadena directo, cruzado y ascendente) | Espacio o J |
+| Cámara lenta (mitad de velocidad) | Botón del reloj de arena (encender y apagar) | L |
 
 - **Superfuerza**: con Carrera llega a 80 m/s (288 km/h); el salto sube unos 9 m, se dirige en el aire y cae con onda expansiva. Se puede apagar en cualquier momento.
 - **Ajustes**: sensibilidad de la cámara (se recuerda), sonido y **Calidad**: Alta, Rendimiento o Ligera. El juego nunca la baja solo; si va por debajo de 40 FPS durante unos segundos, lo sugiere.
