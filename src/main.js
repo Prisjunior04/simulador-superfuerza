@@ -46,7 +46,7 @@ async function iniciar() {
     zonas(real, p);
     if (mv.despegue > 10) { fx.despegue(p, escena.altura(p.x, p.z)); sonido.silbido(); }
     if (mv.aterrizaje) { const f = Math.min(1, mv.aterrizaje / 19); if (mv.duro) { fx.aterrizaje(heroe.puno(foco), escena.altura(foco.x, foco.z), f); camara.golpeSuelo(f); golpe.pausa = .07 * f; sonido.impacto(false); try { navigator.vibrate?.([20, 25, 45]); } catch { /* no disponible */ } } else { sonido.paso(1); fx.polvoPaso(p, dir); fx.polvoPaso(p, dir.negate()); } }
-    fx.velocidad(camara.rapida * THREE.MathUtils.smoothstep(Math.max(v, mv.modo === 'aire' && mv.gigante ? Math.abs(mv.vy) : 0), 8, 15));
+    fx.velocidad(camara.rapida * THREE.MathUtils.smoothstep(Math.max(v, mv.modo === 'aire' && mv.gigante ? Math.abs(mv.vy) : 0), 8, 15) + camara.turbo * .4);
     fx.humoM.material.uniforms.uLuz.value = heroe.enSol; camara.actualizar(real, heroe, e.giro, escena, golpe.carga()); fx.actualizar(dt, real, camara.c);
   };
   j.dibujar = () => { renderer.info.reset(); foco.copy(heroe.raiz.position).add(dir.set(-Math.sin(camara.az) * 1.4, .6, -Math.cos(camara.az) * 1.4)); const lejos = mundo.dibujar(camara.c); escena.plaza.visible = escena.inst.grupo.visible = !lejos; if (!lejos) escena.inst.actualizar(camara.c, escena.lod); contacto.actualizar(escena, heroe); escena.sombra(renderer, foco); mundo.sombras.actualizar(renderer, heroe.raiz.position, vel, 1 / 60); renderer.render(escena.scene, camara.c); };

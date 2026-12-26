@@ -6,8 +6,8 @@ import { ESCALON } from './colision.js';
 export const GRAVEDAD = 20;                                  // la misma para el héroe y los objetos
 const V_CAMINAR = 1.6, V_CORRER = 5.8, FRENADA = 13;         // V_CORRER y FRENADA son las de blender/poses.py
 const V_SALTO = 6.6;                                         // sube 1,09 m; 0,66 s en el aire
-const V_ESPRINT = 7.8, V_EXTREMA = 50, V_GIGANTE = 19;       // botón de carrera, carrera de superfuerza y salto gigante (9 m; 1,9 s)
-const V_AIRE = 40, DERRAPE = V_EXTREMA / .6, CAIDA_DURA = 10;            // velocidad en el salto gigante, frenazo extremo y caída que ya es un impacto
+const V_ESPRINT = 7.8, V_EXTREMA = 80, V_GIGANTE = 19;       // botón de carrera, carrera de superfuerza y salto gigante (9 m; 1,9 s)
+const V_AIRE = 60, DERRAPE = V_EXTREMA / .6, CAIDA_DURA = 10;            // velocidad en el salto gigante, frenazo extremo y caída que ya es un impacto
 const T_PATINA = V_EXTREMA / DERRAPE, T_PUNO = .045;             // derrape desde la velocidad máxima; y lo que tarda el puño en clavarse al caer (poses.py)
 const RADIO = .38, PASO_FISICA = 1 / 90, RAD_CICLO = 100 * Math.PI / 180;      // radianes que gira el cuerpo en un ciclo de "girar"
 // velocidad y metros por ciclo de cada marcha (la zancada la imprime blender/08_movimiento.py)
@@ -30,7 +30,7 @@ export class Movimiento {
 
   mover(h, dt, quiere, m, escena, objetos) {
     const p = h.raiz.position; this.pisada = this.despegue = this.aterrizaje = 0; this.chapuzon = false; this.pedido -= dt; const x0 = p.x, z0 = p.z;
-    const n = Math.max(1, Math.ceil(dt / PASO_FISICA * (this.v > 20 ? 2 : 1) - 1e-6)), d = dt / n; for (let i = 0; i < n && d > 0; i++) this.#paso(h, d, quiere, m, escena, objetos, p);
+    const n = Math.max(1, Math.ceil(dt / PASO_FISICA * Math.max(1, this.v / 20) - 1e-6)), d = dt / n; for (let i = 0; i < n && d > 0; i++) this.#paso(h, d, quiere, m, escena, objetos, p);
     // rapidez real: contra una pared las piernas no siguen corriendo
     if (dt > 1e-4) { const r = ((p.x - x0) * Math.sin(h.rumbo) + (p.z - z0) * Math.cos(h.rumbo)) / dt; this.rapidez += (lim(r, 0, this.v + .01) - this.rapidez) * (1 - Math.exp(-22 * dt)); if (r < this.v - .4 && this.enSuelo) this.v = Math.max(0, this.v + (Math.max(r, 0) - this.v) * (1 - Math.exp(-14 * dt))); }
   }
@@ -67,7 +67,7 @@ export class Movimiento {
     else if (E === 'frena') { this.v = Math.max(0, this.v - FRENADA * dt); this.ac = -FRENADA; }
     else {
       if (E === 'gira') vm = 0; else if (E === 'prepara') vm = this.v * (this.gigante ? .9 : .97); else { if (E === 'aterriza') vm = this.duro ? (this.t < .36 ? 0 : vm) : this.t < .14 ? this.v * .9 : vm; vm *= 1 - .62 * suave(ad, .35, 1.7); }
-      const am = h.ocupado ? -this.v * 13 : lim((vm - this.v) * 9, this.v > 8 ? -Math.max(18, this.v * 1.5) : -11, this.v < V_CAMINAR ? 9.5 : this.fuerza ? (this.v > 6 ? 30 : 15) : 12); this.ac += (am - this.ac) * (1 - Math.exp(-(am < this.ac ? 30 : 16) * dt)); const va = this.v; this.v = Math.max(0, this.v + this.ac * dt); if ((va - vm) * (this.v - vm) < 0) { this.v = vm; this.ac = 0; }
+      const am = h.ocupado ? -this.v * 13 : lim((vm - this.v) * 9, this.v > 8 ? -Math.max(18, this.v * 1.5) : -11, this.v < V_CAMINAR ? 9.5 : this.fuerza ? (this.v > 6 ? 48 : 15) : 12); this.ac += (am - this.ac) * (1 - Math.exp(-(am < this.ac ? 30 : 16) * dt)); const va = this.v; this.v = Math.max(0, this.v + this.ac * dt); if ((va - vm) * (this.v - vm) < 0) { this.v = vm; this.ac = 0; }
     }
     const ax = p.x, az = p.z; p.x += Math.sin(h.rumbo) * this.v * dt; p.z += Math.cos(h.rumbo) * this.v * dt; objetos.chocar(p, .34, p.y); escena.chocar(p, RADIO);      // los muros mandan siempre
     if (E === 'aire') { const f = escena.sube - p.y; if (f > ESCALON && f < 1.35 && this.v > 1 && this.vy < 7) this.vy = Math.max(this.vy, Math.sqrt(2 * GRAVEDAD * (f + .12))); }      // casi llega al borde: un último impulso y sube
