@@ -34,20 +34,21 @@ async function iniciar() {
   control.alCambiar = si => { if (si) { sonido.iniciar(); sonido.carga(); if (heroe.mov.enSuelo) fx.anilloPolvo(foco.copy(heroe.raiz.position), .4, 8, 2.4, .2); } };
   addEventListener('pointerdown', () => sonido.iniciar()); addEventListener('keydown', () => sonido.iniciar(), { once: true });
   lienzo.addEventListener('webglcontextlost', e => { e.preventDefault(); fallo('Se perdió el contexto gráfico. Recarga la página.'); });
-  const vel = new THREE.Vector3(), quiere = new THREE.Vector3(), dir = new THREE.Vector3(), foco = new THREE.Vector3(), verFps = params.has('fps') ? $('#fps') : null; if (verFps) verFps.hidden = false; let tPolvo = 0, prev = 'suelo';
+  const vel = new THREE.Vector3(), quiere = new THREE.Vector3(), dir = new THREE.Vector3(), foco = new THREE.Vector3(), verFps = params.has('fps') ? $('#fps') : null; if (verFps) verFps.hidden = false; let tPolvo = 0, prev = 'suelo', tiempo = 1;
   j.paso = real => {
+    tiempo += ((control.lento ? .5 : 1) - tiempo) * (1 - Math.exp(-10 * real)); real *= tiempo;      // cámara lenta: todo el juego va a la mitad, con entrada suave
     const p0 = heroe.raiz.position; vel.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo)).multiplyScalar(heroe.mov.v); mundo.actualizar(p0, vel); escena.ref = p0.y; const e = control.leer(), s = Math.sin(camara.az), c = Math.cos(camara.az); quiere.set(e.x * c + e.y * s, 0, -e.x * s + e.y * c); if (e.golpe) golpe.iniciar(quiere); golpe.mantener(e.sostiene, real, quiere);
     heroe.mov.carrera = control.carrera; heroe.mov.fuerza = control.fuerza; const dt = real * golpe.ritmo(real); U.uTiempo.value += dt; heroe.actualizar(dt, quiere, escena, U.uTiempo.value, objetos, e.salto); golpe.actualizar(dt); objetos.actualizar(dt, escena, heroe.raiz.position);
     const mv = heroe.mov, p = heroe.raiz.position, v = heroe.rapidez, k = mv.pisada; dir.set(Math.sin(heroe.rumbo), 0, Math.cos(heroe.rumbo));
     if (k) { sonido.paso(k); if (k > .7) fx.polvoPaso(p, dir); }
     // superfuerza: polvo continuo, salida e impacto
-    const der = mv.modo === 'derrapa' && mv.v > 1; if (der || mv.modo === 'suelo' && v > 8.5) { tPolvo -= dt; if (tPolvo <= 0) { tPolvo = .045 * PERFILES.alta.polvo / PERFILES[perfil].polvo; if (mv.sobreAgua) fx.salpica(p, p.y, 3, 2.2); else if (der) fx.derrape(p, dir); else fx.polvoCarrera(p, dir, v / 18); } }
+    const der = mv.modo === 'derrapa' && mv.v > 1; if (der || mv.modo === 'suelo' && v > 8.5) { tPolvo -= dt; if (tPolvo <= 0) { tPolvo = .045 * PERFILES.alta.polvo / PERFILES[perfil].polvo; if (mv.sobreAgua) fx.salpica(p, p.y, 3, 2.2); else if (der) fx.derrape(p, dir); else fx.polvoCarrera(p, dir, Math.min(1, v / 18)); } }
     if (mv.modo === 'prepara' && mv.gigante && prev !== 'prepara') sonido.carga(); prev = mv.modo;
     if (mv.chapuzon) { fx.salpica(p, mundo.terreno.nivelAgua(p.x, p.z), 26, 4); sonido.paso(1); } if (mv.vuelve) { mv.vuelve = false; camara.foco.copy(p).setY(p.y + 1.36); }
     zonas(real, p);
     if (mv.despegue > 10) { const y = escena.altura(p.x, p.z); fx.despegue(p, y); if (mv.techo) { fx.aterrizaje(p, y, 1); camara.golpeSuelo(.7); sonido.explosion(.5); } sonido.silbido(); }
     if (mv.aterrizaje) { const f = Math.min(1, mv.aterrizaje / 19); if (mv.duro) { fx.aterrizaje(heroe.puno(foco), escena.altura(foco.x, foco.z), f); camara.golpeSuelo(f); golpe.pausa = .07 * f; sonido.impacto(false); try { navigator.vibrate?.([20, 25, 45]); } catch { /* no disponible */ } } else { sonido.paso(1); fx.polvoPaso(p, dir); fx.polvoPaso(p, dir.negate()); } }
-    fx.velocidad(heroe.enRafaga ? .30 + .35 * golpe.poder : camara.rapida * THREE.MathUtils.smoothstep(Math.max(v, mv.modo === 'aire' && mv.gigante ? Math.abs(mv.vy) : 0), 8, 15));
+    fx.velocidad(heroe.enRafaga ? .30 + .35 * golpe.poder : camara.rapida * THREE.MathUtils.smoothstep(Math.max(v, mv.modo === 'aire' && mv.gigante ? Math.abs(mv.vy) : 0), 8, 15) + camara.turbo * .4);
     fx.humoM.material.uniforms.uLuz.value = heroe.enSol; camara.actualizar(real, heroe, e.giro, escena, golpe.carga()); fx.actualizar(dt, real, camara.c);
   };
   j.dibujar = () => { renderer.info.reset(); foco.copy(heroe.raiz.position).add(dir.set(-Math.sin(camara.az) * 1.4, .6, -Math.cos(camara.az) * 1.4)); const lejos = mundo.dibujar(camara.c); escena.plaza.visible = escena.inst.grupo.visible = !lejos; if (!lejos) escena.inst.actualizar(camara.c, escena.lod); contacto.actualizar(escena, heroe); escena.sombra(renderer, foco); mundo.sombras.actualizar(renderer, heroe.raiz.position, vel, 1 / 60); renderer.render(escena.scene, camara.c); };

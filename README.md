@@ -21,8 +21,9 @@ Con GitHub Pages activado queda en `https://prisjunior04.github.io/simulador-sup
 | Superfuerza | Botón del rayo (encender y apagar) | Q |
 | Golpe | Botón del puño (pulsar seguido encadena directo, cruzado y ascendente) | Espacio o J |
 | Ráfaga | Mantener el puño: 6 a 11 puños por segundo; al soltar sale el golpe final, más fuerte cuanto más duró | Mantener Espacio o J |
+| Cámara lenta (mitad de velocidad) | Botón del reloj de arena (encender y apagar) | L |
 
-- **Superfuerza**: con Carrera llega a 18 m/s; el salto sube unos 9 m, se dirige en el aire y cae con onda expansiva. Se puede apagar en cualquier momento. Mirando a un edificio cercano, el salto calcula solo la fuerza para caer en su azotea (hasta las torres más altas); con la palanca hacia atrás se cancela.
+- **Superfuerza**: con Carrera llega a 80 m/s (288 km/h); el salto sube unos 9 m, se dirige en el aire y cae con onda expansiva. Se puede apagar en cualquier momento. Mirando a un edificio cercano, el salto calcula solo la fuerza para caer en su azotea (hasta las torres más altas); con la palanca hacia atrás se cancela.
 - **Ajustes**: sensibilidad de la cámara (se recuerda), sonido y **Calidad**: Alta, Rendimiento o Ligera. El juego nunca la baja solo; si va por debajo de 40 FPS durante unos segundos, lo sugiere.
 - `?fps=1` muestra FPS, llamadas de dibujo, triángulos y piezas instanciadas visibles. `?calidad=rendimiento` (o `ligera`) fuerza el perfil.
 
