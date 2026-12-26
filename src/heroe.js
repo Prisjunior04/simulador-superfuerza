@@ -6,7 +6,13 @@ import { Movimiento } from './movimiento.js';
 import { Pies } from './pies.js';
 
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
-export const T_GOLPE = { carga: .10, salida: .37, impacto: .465, fin: 1.25 };      // segundos dentro del clip "golpe"
+// Los tres puñetazos se encadenan pulsando otra vez. Segundos dentro de cada clip, los mismos de blender/poses.py:
+// salida e impacto; sigue = ya admite el siguiente golpe; libre = ya se puede andar o saltar; avance = metros si no hay objetivo.
+export const GOLPES = [
+  { clip: 'golpe', mano: 'r', salida: .34, impacto: .44, sigue: .64, libre: .92, fin: 1.2, avance: 1.0, alza: 0 },
+  { clip: 'golpe_izq', mano: 'l', salida: .12, impacto: .21, sigue: .42, libre: .72, fin: 1.0, avance: .7, alza: 0 },
+  { clip: 'golpe_alto', mano: 'r', salida: .21, impacto: .30, sigue: .78, libre: .96, fin: 1.25, avance: .6, alza: .75 }];
+const VENTANA = .34;      // pasado este tiempo desde `sigue` la serie vuelve a empezar
 
 export class Heroe {
   constructor(gltf, lod) {
@@ -24,7 +30,8 @@ export class Heroe {
     this.h = {}; m.traverse(o => { if (o.isBone) this.h[o.name] = o; });
     this.mixer = new THREE.AnimationMixer(m); this.a = {};
     for (const c of gltf.animations) { c.tracks = c.tracks.filter(t => !/^(faja|coleta)/.test(t.name) && !(t.name.endsWith('.scale')) && !(t.name.endsWith('.position') && !t.name.startsWith('pelvis'))); this.a[c.name] = this.mixer.clipAction(c); }
-    this.a.golpe.setLoop(THREE.LoopOnce).clampWhenFinished = true; this.pGolpe = 0; this.mov = new Movimiento(this.a); this.pies = new Pies(this); this.tGolpe = -1; this.parp = 2; this.cara('sereno');
+    // el directo va por duplicado: así puede fundirse consigo mismo al repetirlo
+    const dir2 = this.mixer.clipAction(this.a.golpe.getClip().clone()); this.gA = [[this.a.golpe, dir2], [this.a.golpe_izq], [this.a.golpe_alto]].map((l, i) => l.map(a => { a.setLoop(THREE.LoopOnce).clampWhenFinished = true; return { a, i, p: 0 }; })); this.gT = this.gA.flat(); this.gAct = null; this.nGolpe = 0; this.pGolpe = 0; this.mov = new Movimiento(this.a); this.pies = new Pies(this); this.tGolpe = -1; this.parp = 2; this.cara('sereno');
     this.muelles = [this.#cadena(['coleta_1', 'coleta_2'], 150, 9, .55), this.#cadena(['faja_a1', 'faja_a2', 'faja_a3'], 95, 6.5, 1), this.#cadena(['faja_b1', 'faja_b2', 'faja_b3'], 105, 6.5, 1)];
   }
   calidad(p) { const g = this.geo[p.mallaHeroe]; this.cuerpo.geometry = this.contorno.geometry = g; const d = this.mat.defines; if (p.autosombra) d.AUTOSOMBRA = 1; else delete d.AUTOSOMBRA; this.mat.needsUpdate = true; }
@@ -49,22 +56,27 @@ export class Heroe {
       const r = V2.sub(cab).normalize(); Q.setFromUnitVectors(r, d.normalize()); pa.getWorldQuaternion(Q2); o.quaternion.premultiply(Q2).premultiply(Q).premultiply(Q2.invert()); o.updateWorldMatrix(false, false);
     }
   }
-  get ocupado() { return this.tGolpe >= 0 && this.tGolpe < 1.0; }
-  get puedeGolpear() { return !(this.tGolpe >= 0 && this.tGolpe < .92) && this.mov.enSuelo; }
+  get gol() { return GOLPES[this.nGolpe]; }
+  get ocupado() { return this.tGolpe >= 0 && this.tGolpe < this.gol.libre; }
+  get puedeGolpear() { return !(this.tGolpe >= 0 && this.tGolpe < this.gol.sigue) && this.mov.enSuelo; }
   get rapidez() { return this.mov.rapidez; }
   get fase() { return this.mov.fase; }
-  golpear() { if (!this.puedeGolpear) return false; this.tGolpe = 0; const g = this.a.golpe; g.reset(); g.play(); g.setEffectiveWeight(this.pGolpe); return true; }
+  golpear() { if (!this.puedeGolpear) return false; this.nGolpe = this.tGolpe >= 0 && this.tGolpe < this.gol.sigue + VENTANA ? (this.nGolpe + 1) % GOLPES.length : 0; this.tGolpe = 0;
+    const l = this.gA[this.nGolpe], e = l.find(q => q !== this.gAct) ?? l[0]; this.gAct = e; if (this.pGolpe < .02) for (const q of this.gT) q.p = q === e ? 1 : 0; e.a.reset().play(); this.#pesosGolpe(0); return true;
+  }
+  /** Funde el puñetazo nuevo con el anterior; entre todos suman pGolpe. */
+  #pesosGolpe(dt) { const k = 1 - Math.exp(-30 * dt); let s = 0; for (const q of this.gT) { q.p += ((q === this.gAct ? 1 : 0) - q.p) * k; if (q.p < .003) q.p = 0; s += q.p; } for (const q of this.gT) q.a.setEffectiveWeight(s ? q.p / s * this.pGolpe : 0); }
   /** quiere = dirección deseada (mundo, módulo 0..1). dt ya viene escalado por la pausa de impacto. */
   actualizar(dt, quiere, escena, t, objetos, salta) {
     const p = this.raiz.position, m = Math.min(1, Math.hypot(quiere.x, quiere.z)), lerp = (a, b, k) => a + (b - a) * (1 - Math.exp(-k * dt));
     if (salta) this.mov.pedirSalto(); this.mov.mover(this, dt, quiere, m, escena, objetos);
     // golpe
-    if (this.tGolpe >= 0) { this.tGolpe += dt; const g = this.tGolpe; this.cara(g < .33 ? 'tenso' : g < .82 ? 'grito' : 'decidido'); if (g > T_GOLPE.fin) { this.tGolpe = -1; this.cara('sereno'); } }
-    const enG = this.mov.enSuelo && this.tGolpe >= 0 && this.tGolpe < (m > .08 ? 1.0 : 1.12); this.pGolpe = lerp(this.pGolpe, enG ? 1 : 0, enG ? 26 : 11); this.a.golpe.setEffectiveWeight(this.pGolpe);
+    if (this.tGolpe >= 0) { this.tGolpe += dt; const g = this.tGolpe, G = this.gol; this.cara(g < G.salida ? 'tenso' : g < G.impacto + .34 ? 'grito' : 'decidido'); if (g > G.fin) { this.tGolpe = -1; this.cara('sereno'); } }
+    const enG = this.mov.enSuelo && this.tGolpe >= 0 && this.tGolpe < (m > .08 ? this.gol.libre : this.gol.fin - .1); this.pGolpe = lerp(this.pGolpe, enG ? 1 : 0, enG ? 26 : this.mov.enSuelo ? 11 : 26); this.#pesosGolpe(dt);
     this.pies.soltar(); this.mov.animar(dt, 1 - this.pGolpe); this.mixer.update(dt);
     this.raiz.rotation.y = this.rumbo; this.modelo.rotation.z = this.mov.ladeo; this.raiz.updateMatrixWorld(true); this.pies.actualizar(dt, escena);
     if (dt > 1e-5) { const n = dt > .02 ? 2 : 1; for (let i = 0; i < n; i++) for (const c of this.muelles) this.#muelle(c, Math.min(dt, .04) / n, t); }
     this.#rostro(dt); this.enSol = lerp(this.enSol, escena.enSol(p.x, p.z, p.y), 10); this.mat.uniforms.uEnSol.value = this.enSol; this.matCara.uniforms.uEnSol.value = this.enSol; this.matCara.uniforms.uFrente.value.set(Math.sin(this.rumbo), .3, Math.cos(this.rumbo)).normalize();
   }
-  puno(v) { return this.h.middle_01_r.getWorldPosition(v); }
+  puno(v, mano = 'r') { return this.h['middle_01_' + mano].getWorldPosition(v); }
 }

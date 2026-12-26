@@ -11,8 +11,8 @@ import bpy, numpy as np
 import poses
 bpy.ops.wm.open_mainfile(filepath=f"{AQUI}/heroe.blend"); ao = bpy.data.objects["Heroe"]
 poses.iniciar({b.name: (b.parent.name if b.parent else "", np.array(b.head_local, float), np.array(b.tail_local, float)) for b in ao.data.bones})
-poses.escribir_clips(ao, poses.MOVIMIENTO)
+poses.escribir_clips(ao, poses.CLIPS)
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=f"{AQUI}/heroe.blend", compress=True)
 poses.exportar_glb(f"{AQUI}/../assets/heroe.glb")
-print("GLB", os.path.getsize(f"{AQUI}/../assets/heroe.glb") // 1024, "KB ·", ", ".join(f"{n} {d:.2f} s" for n, (d, _) in poses.MOVIMIENTO.items()), "· zancadas", {k: round(v, 3) for k, v in poses.ZANCADA.items()})
+print("GLB", os.path.getsize(f"{AQUI}/../assets/heroe.glb") // 1024, "KB ·", ", ".join(f"{n} {d:.2f} s" for n, (d, _) in poses.CLIPS.items()), "· zancadas", {k: round(v, 3) for k, v in poses.ZANCADA.items()})

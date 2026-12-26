@@ -20,7 +20,7 @@ export async function cargarTodo(renderer, progreso) {
     if (k.startsWith('luz')) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = aniso;
     R.tex[k] = t; listo();
   };
-  const [h, p, o, j] = await Promise.all([gltf.loadAsync(url('heroe.glb', '?v=3')).then(listo), gltf.loadAsync(url('plaza.glb')).then(listo), gltf.loadAsync(url('objetos.glb')).then(listo), fetch(url('plaza.json')).then(r => r.json()).then(listo), ...TEX.map(textura)]);
+  const [h, p, o, j] = await Promise.all([gltf.loadAsync(url('heroe.glb', '?v=4')).then(listo), gltf.loadAsync(url('plaza.glb')).then(listo), gltf.loadAsync(url('objetos.glb')).then(listo), fetch(url('plaza.json')).then(r => r.json()).then(listo), ...TEX.map(textura)]);
   R.gltf = gltf; R.mundo = await fetch(url('mundo/mundo.json')).then(r => r.json()).then(listo); [R.terreno] = await Promise.all([Terreno.cargar(renderer, R, url).then(listo), cargarCapas(renderer, url, R.tex.hojas).then(listo)]);
   R.heroe = h; R.plaza = p; R.objetos = o; R.datos = j;
   // mapa de sol en memoria de CPU: se consulta en cada paso del héroe
