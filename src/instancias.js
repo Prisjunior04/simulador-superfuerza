@@ -10,7 +10,7 @@ export class Instancias {
     for (const h of [...plaza.children]) if (h.name.startsWith('p_')) { h.updateMatrixWorld(true); const k = h.name.slice(2).replace(/_h$/, ''); h.traverse(o => o.isMesh && (src[k] ??= []).push(o)); plaza.remove(h); }
     const mat = n => mats[n] ??= n === 'hojas' ? matFollaje(tex.hojas, true) : matEscenario({ tipo: ['vidrio', 'farol', 'lejos'].includes(n) ? n : 'liso', instancia: true });
     for (const [k, d] of Object.entries(datos.instancias)) {
-      const n = d.l.length, juego = l => l?.map(o => this.#malla(o, mat(o.material.name), n)) ?? null, t = { k, lod: d.lod, n, cerca: juego(src[k]), lejos: juego(src[k + '_l']), M: [], E: [], luz: new Float32Array(n * 3), tinte: new Float32Array(n * 3), marca: '' };
+      const n = d.l.length, juego = l => l?.map(o => this.#malla(o, mat(o.material.name), n)) ?? null, t = { k, lod: d.lod, n, cerca: juego(src[k]), lejos: juego(src[k + '_l']), M: [], E: [], oculto: new Set(), luz: new Float32Array(n * 3), tinte: new Float32Array(n * 3), marca: '' };
       if (!t.cerca) { console.error('Falta el modelo ' + k + ' en plaza.glb'); continue; }
       d.l.forEach(([x, y, z, g, e, a, b, r, v, z2], i) => { t.M.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), Q.setFromAxisAngle(EJE, g), new THREE.Vector3(e, e, e))); t.E.push([x, y + d.h * e * .5, z, Math.hypot(d.r, d.h * .5) * e + .3]); t.luz.set([a, b, d.h * e], i * 3); t.tinte.set([r, v, z2], i * 3); });
       this.tipos.push(t); this.total += n;
@@ -26,7 +26,7 @@ export class Instancias {
   actualizar(camara, factor = 1) {
     F.setFromProjectionMatrix(PV.multiplyMatrices(camara.projectionMatrix, camara.matrixWorldInverse)); const c = camara.position; this.visibles = 0;
     for (const t of this.tipos) {
-      const a = [], b = []; for (let i = 0; i < t.n; i++) { const [x, y, z, r] = t.E[i]; S.center.set(x, y, z); S.radius = r; if (!F.intersectsSphere(S)) continue; (t.lejos && Math.hypot(x - c.x, z - c.z) > t.lod * factor ? b : a).push(i); }
+      const a = [], b = []; for (let i = 0; i < t.n; i++) { if (t.oculto.has(i)) continue; const [x, y, z, r] = t.E[i]; S.center.set(x, y, z); S.radius = r; if (!F.intersectsSphere(S)) continue; (t.lejos && Math.hypot(x - c.x, z - c.z) > t.lod * factor ? b : a).push(i); }
       this.visibles += a.length + b.length; const marca = a.join() + '|' + b.join(); if (marca === t.marca) continue; t.marca = marca; this.#llenar(t, t.cerca, a); if (t.lejos) this.#llenar(t, t.lejos, b);
     }
   }

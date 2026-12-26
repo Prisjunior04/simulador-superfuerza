@@ -20,8 +20,9 @@ export class SombraMundo {
     const M = this.mapas; for (const m of M) m.reloj += dt; let vueltas = 0;
     do {
       if (!this.trabajo) {
-        const v = this.mundo.version; F.set(foco.x + vel.x * 1.6, foco.y, foco.z + vel.z * 1.6); let k = -1; if (M[0].centro.distanceTo(F) > M[0].radio * .24 && M[0].reloj > .25 || M[0].version !== v && M[0].reloj > .5 || todo && !vueltas) k = 0; else if (M[1].centro.distanceTo(F) > 170 || M[1].version !== v && M[1].reloj > 1.5 || todo && vueltas === 1) k = 1; if (k < 0) return; vueltas++;
-        const m = M[k]; m.apuntar(F); m.version = v; const l = this.mundo.lotesSombra(m.centro, m.radio * 1.12, k === 1); this.trabajo = { m, k, l, i: 0 };
+        const v = this.mundo.version, v0 = v + this.mundo.vRoto;      // lo roto solo rehace el mapa cercano
+        F.set(foco.x + vel.x * 1.6, foco.y, foco.z + vel.z * 1.6); let k = -1; if (M[0].centro.distanceTo(F) > M[0].radio * .24 && M[0].reloj > .25 || M[0].version !== v0 && M[0].reloj > .5 || todo && !vueltas) k = 0; else if (M[1].centro.distanceTo(F) > 170 || M[1].version !== v && M[1].reloj > 1.5 || todo && vueltas === 1) k = 1; if (k < 0) return; vueltas++;
+        const m = M[k]; m.apuntar(F); m.version = k ? v : v0; const l = this.mundo.lotesSombra(m.centro, m.radio * 1.12, k === 1); this.trabajo = { m, k, l, i: 0 };
       }
       const { m, k, l } = this.trabajo, esc = this.mundo.mod.sombra, r = m.rt[1 - m.i]; for (const o of esc.children) o.visible = false; let n = 0; if (!this.trabajo.i) for (const o of this.extra) o.visible = Math.hypot(m.centro.x, m.centro.z) < m.radio + 90;
       while (this.trabajo.i < l.length && (n < this.tope || todo)) { const b = l[this.trabajo.i++]; b.listo(); n += b.tri * b.n; }

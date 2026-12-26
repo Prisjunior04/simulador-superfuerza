@@ -34,7 +34,18 @@ Un mapa continuo de 4 × 4 km que empieza en la plaza: casco antiguo, ensanche, 
 - Se puede andar por calles, laderas, puentes, rampas y azoteas. Al salir de un borde se cae. Con superfuerza se trepan pendientes mucho mayores y, a la carrera, se corre sobre el agua; si te paras en agua honda, vuelves al último suelo firme.
 - El mapa se divide en sectores de 256 m que se cargan según la posición y la velocidad y se montan repartidos en varios fotogramas. Lo no cargado sigue viéndose como silueta.
 - Los perfiles de calidad cambian radio de carga, detalle, hierba y sombras (`src/calidad.js`).
-- `mundo.entidades(x, z, radio)` devuelve las piezas con choque alrededor de un punto: es el enganche previsto para la destrucción, que aún no existe.
+- `mundo.entidades(x, z, radio)` devuelve las piezas con choque alrededor de un punto; las usa la destrucción.
+
+## Destrucción
+
+Edificios, casas, torres, árboles, rocas, farolas, vehículos, mobiliario y pavimento se rompen con los puñetazos y la caída de superfuerza.
+
+- **Preparado en Blender**: `12_fracturas.py` corta cada modelo en trozos irregulares (Voronoi) conservando forma, color y textura, con grosor de muro, forjados e interior de hormigón, ladrillo o madera. Un GLB por tipo en `assets/mundo/fracturas/`, que se carga al acercarse.
+- **Golpe**: se busca el triángulo exacto que toca el puño. Desde ahí salen las grietas y el daño; se suelta lo que no aguanta y se desploma lo que queda sin apoyo. Un golpe normal deja una marca (varios en el mismo sitio sí rompen); con superfuerza abre un boquete.
+- **Física** propia (`src/fisica.js`): solo existen los trozos sueltos, con caja, giro, rebote y rozamiento según el material; al quedarse quietos se duermen. Los trozos pesados dañan lo que golpean.
+- **Restauración**: 60 s después del último impacto en esa sección (`RESTAURA` en `src/destruccion.js`), con 1 s de reconstrucción. Si el jugador está dentro, espera a que salga. Si el sector se descarga por lejanía, vuelve entero.
+- **Límites por perfil** (`cuerpos` y `rotos` en `src/calidad.js`): trozos en movimiento y objetos rotos a la vez. Si se pasa, se restaura antes el objeto roto más lejano.
+- Las resistencias por material están en `MAT` (`src/destruccion.js`); densidad, rebote y rozamiento en `MATERIAL` (`src/fisica.js`).
 
 ## Archivos
 
@@ -46,6 +57,9 @@ src/heroe.js                modelo, expresiones, muelles de faja y coleta
 src/movimiento.js           aceleración, giro, gravedad, colisiones y elección de animación
 src/pies.js                 pies clavados al suelo y ajuste a los bordillos
 src/golpe.js                puñetazos: efectos en cada momento (carga, salida, impacto, pausa) y encadenado
+src/destruccion.js          daño, derrumbes, cráteres y restauración a los 60 s
+src/roto.js                 carga y dibujo de los modelos fracturados
+src/fisica.js               cuerpos rígidos de los escombros
 src/efectos.js              humo, ondas, trazos, grietas, escombros (reservas fijas)
 src/objetos.js              bloques, cajas, barriles y conos: empuje y rotura
 src/mundo.js                sectores, nivel de detalle, consultas de suelo y de sol
@@ -69,7 +83,7 @@ vendor/                     Three.js 0.188 incluido, sin depender de internet
 ```bash
 pip install bpy pillow scipy          # Blender como módulo de Python
 cd herramientas && npm install # compresor de GLB
-cd ../blender && ./construir.sh       # o:  ./construir.sh heroe  /  ./construir.sh plaza  /  ./construir.sh mundo
+cd ../blender && ./construir.sh       # o:  ./construir.sh heroe  /  ./construir.sh plaza  /  ./construir.sh mundo  /  ./construir.sh fracturas
 ```
 
 Con Blender de escritorio: `blender -b -P 01_heroe.py`, luego 02 y 03 en orden (instalar antes `pillow` y `scipy` en su Python).
@@ -90,6 +104,7 @@ Si retocas `heroe.blend` a mano, exporta a GLB con las pistas NLA y pásalo por 
 | `09_modulos.py` | Más de cien módulos del mundo con niveles de detalle y choques. Acepta nombres de paquete (`09_modulos.py centro casas`) |
 | `10_texturas_mundo.py` | Texturas por capas y detalle del terreno |
 | `11_mundo.py` | Relieve, carreteras, manzanas, vegetación y sectores. `--vista` dibuja `datos/vista.png` |
+| `12_fracturas.py` | Versión fracturada de cada módulo, de la plaza y del pavimento. Acepta nombres de tipo (`12_fracturas.py casa_a plaza_4`). Repetir tras cambiar `05`, `09` u `11` y comprimir (`construir.sh fracturas`) |
 
 Los `modulos_*.blend` se abren directamente. Tras `09`, hay que comprimir los GLB (lo hace `construir.sh mundo`).
 

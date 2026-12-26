@@ -8,7 +8,7 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer
 import fs from 'node:fs';
 // El cuerpo del héroe se aligera donde la superficie es lisa; la cara (con expresiones) no se toca.
 const ALIGERAR = { cuerpo: { ratio: .70, error: .0006 } };
-const [, , ent, sal] = process.argv;
+const [, , ent, sal] = process.argv, UV = /fracturas/.test(ent) ? 16 : 14;      // las fracturas llevan la UV repartida en 0..1: necesitan más bits
 await MeshoptEncoder.ready; await MeshoptDecoder.ready; await MeshoptSimplifier.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const doc = await io.read(ent);
@@ -18,6 +18,6 @@ for (const m of doc.getRoot().listMeshes()) { const a = ALIGERAR[m.getName()]; i
 for (const a of doc.getRoot().listAnimations()) for (const c of a.listChannels()) { const n = c.getTargetNode()?.getName() ?? '', p = c.getTargetPath(); if (p === 'scale' || /^(faja|coleta)/.test(n) || (p === 'translation' && n !== 'pelvis')) { const s = c.getSampler(); c.dispose(); s.dispose(); } }
 await doc.transform(dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.TEXTURE] }),   // sin fusionar materiales: su nombre elige el sombreador
   weld(), resample({ tolerance: 1e-4 }), prune({ keepAttributes: true, keepLeaves: true }),
-  meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeNormal: 10, quantizeTexcoord: 14, quantizeColor: 8, quantizeWeight: 8 }));
+  meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeNormal: 10, quantizeTexcoord: UV, quantizeColor: 8, quantizeWeight: 8 }));
 await io.write(sal, doc);
 console.log(sal.split('/').pop(), (fs.statSync(ent).size / 1024 | 0) + ' KB -> ' + (fs.statSync(sal).size / 1024 | 0) + ' KB');

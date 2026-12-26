@@ -7,6 +7,9 @@ if [ "$1" = "mundo" ]; then      # mundo abierto: módulos, texturas y sectores 
   $PY 09_modulos.py $P; $PY 10_texturas_mundo.py; $PY 11_mundo.py --vista
   cd ../herramientas; for f in $P; do node comprimir.mjs ../assets/mundo/mod_$f.glb /tmp/mod_$f.glb && mv /tmp/mod_$f.glb ../assets/mundo/mod_$f.glb; done; exit
 fi
+if [ "$1" = "fracturas" ]; then      # trozos para la destrucción, a partir de modulos_*.blend y plaza.blend
+  D=../assets/mundo/fracturas; mkdir -p $D; $PY 12_fracturas.py; cd ../herramientas; for f in $D/*.glb; do node comprimir.mjs $f /tmp/fractura.glb && mv /tmp/fractura.glb $f; done; exit
+fi
 [ "$1" = "plaza" ] || { $PY 01_heroe.py; $PY 02_pintar.py; $PY 03_animar_exportar.py; }
 [ "$1" = "heroe" ] || { $PY 04_texturas.py; $PY 05_plaza.py; $PY 06_efectos.py; }
 cd ../herramientas; case "$1" in heroe) L=heroe;; plaza) L="plaza objetos";; *) L="heroe plaza objetos";; esac      # solo lo recién exportado

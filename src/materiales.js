@@ -29,21 +29,53 @@ export const SOMBRA = /* glsl */`
     vec4 s = vec4(step(z, texture2D(uSombraTex, b).r), step(z, texture2D(uSombraTex, b + vec2(uSombraPx, 0.)).r), step(z, texture2D(uSombraTex, b + vec2(0., uSombraPx)).r), step(z, texture2D(uSombraTex, b + vec2(uSombraPx)).r));
     return mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y);
   }`;
+// Piezas de un modelo roto: una textura guarda dónde está cada una (desplazamiento + escala, giro) y, delante, los
+// últimos cuatro impactos del objeto (punto + radio, normal). Así todo un edificio en ruinas es una sola llamada de dibujo.
+export const uRoto = { uPiezas: { value: null }, uGrieta: { value: null } };
+export const ANCHO_PIEZAS = 128, CABEZA = 8;
+export const PIEZAS_V = /* glsl */`
+  #ifdef PIEZAS
+    attribute float _pieza; attribute vec4 iC; uniform highp sampler2D uPiezas; varying vec3 vR; flat varying float vBase;
+    vec4 filaP(int i) { return texelFetch(uPiezas, ivec2(i % ${ANCHO_PIEZAS}, i / ${ANCHO_PIEZAS}), 0); }
+    vec3 rota(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+    float mueve(inout vec3 l, inout vec3 n) { int b = int(iC.x + .5) + ${CABEZA} + int(_pieza + .5) * 2; vec4 t = filaP(b), q = filaP(b + 1); vR = l; vBase = iC.x; l = rota(q, l * abs(t.w)) + t.xyz; n = rota(q, n); return t.w; }
+  #endif
+`;
+export const PIEZAS_F = /* glsl */`
+  #ifdef PIEZAS
+    uniform highp sampler2D uPiezas; uniform sampler2D uGrieta; varying vec3 vR; flat varying float vBase;
+    vec4 filaP(int i) { return texelFetch(uPiezas, ivec2(i % ${ANCHO_PIEZAS}, i / ${ANCHO_PIEZAS}), 0); }
+    /** Grietas que nacen en cada impacto y un desconchón en el centro. rgb = color, a = cuánto tapa. */
+    vec4 grietas(float dist) {
+      vec4 s = vec4(0.); int b = int(vBase + .5);
+      for (int i = 0; i < 4; i++) {
+        vec4 g = filaP(b + i * 2); if (g.w <= 0.) continue; vec3 d = vR - g.xyz; float l = length(d); if (l > g.w) continue;
+        vec3 n = filaP(b + i * 2 + 1).xyz, a = normalize(abs(n.y) < .9 ? vec3(n.z, 0., -n.x) : vec3(1., 0., 0.)), c = cross(n, a); vec2 u = vec2(dot(d, a), dot(d, c)) / g.w * .5 + .5;
+        vec4 t = textureLod(uGrieta, u, clamp(log2(dist * .35 / g.w), 0., 7.)); float k = t.a * (1. - smoothstep(.80, 1., l / g.w)), m = l + (t.r - .5) * .06, r = min(.34, g.w * .13);
+        vec3 co = mix(vec3(.17, .14, .18), vec3(.80, .76, .71), t.r); float h = 1. - smoothstep(r * .8, r, m); co = mix(co, mix(vec3(.38, .35, .34), vec3(.66, .62, .58), smoothstep(r * .15, r, m)), h); k = max(k * .92, h); if (k > s.a) s = vec4(co, k);
+      } return s; }
+  #endif
+`;
 export const comunes = (...n) => Object.fromEntries(n.map(k => [k, U[k]]));
 
+const GIRA_PIEZA = /* glsl */`
+  #ifdef PIEZAS
+    attribute vec4 iA, iB, iD; varying float vSol; vec3 gira(vec3 v) { float s = sin(iA.w), c = cos(iA.w); return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); } ${PIEZAS_V}
+  #endif`;
 // Datos por instancia: aLuz = sol abajo, sol arriba, altura de la pieza; aTinte = color propio.
 const INST_V = /* glsl */`attribute vec3 aLuz, aTinte; varying float vSol;
   float solInst(mat4 inst, vec3 mundo) { return mix(aLuz.x, aLuz.y, smoothstep(0., 1., (mundo.y - inst[3].y) / aLuz.z)); }`;
 // ------------------------------------------------------------------ escenario
-export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico = false, instancia = false } = {}) {
-  const d = {}; if (mapa) d.CON_MAPA = 1; if (luz) d.CON_LUZ = 1; d['TIPO_' + tipo.toUpperCase()] = 1; if (dinamico) d.DINAMICO = 1; if (instancia) d.CON_INST = 1;
+export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico = false, instancia = false, piezas = false } = {}) {
+  const d = {}; if (piezas) d.PIEZAS = 1; if (mapa) d.CON_MAPA = 1; if (luz) d.CON_LUZ = 1; d['TIPO_' + tipo.toUpperCase()] = 1; if (dinamico) d.DINAMICO = 1; if (instancia) d.CON_INST = 1;
   return new THREE.ShaderMaterial({
-    defines: d, uniforms: { ...comunes('uSol', 'uTiempo', 'uSombraTex', 'uSombraMat', 'uSombraPx'), uMapa: { value: mapa }, uLuz: { value: luz } },
+    defines: d, side: piezas ? THREE.DoubleSide : THREE.FrontSide, uniforms: { ...comunes('uSol', 'uTiempo', 'uSombraTex', 'uSombraMat', 'uSombraPx'), ...uRoto, uMapa: { value: mapa }, uLuz: { value: luz } },
     vertexShader: /* glsl */`
       attribute vec3 color; attribute vec2 uv1; varying vec2 vUv, vUv1; varying vec3 vCol, vN, vM;
       #ifdef CON_INST
         ${INST_V}
       #endif
+      ${GIRA_PIEZA}
       void main() {
         vUv = uv; vUv1 = uv1; vCol = color;
         #ifdef USE_INSTANCING
@@ -55,15 +87,22 @@ export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico 
         #ifdef CON_INST
           vSol = solInst(instanceMatrix, w.xyz); vCol *= aTinte;
         #endif
+        #ifdef PIEZAS
+          vN = normalize(gira(mat3(modelMatrix) * normal)); vec3 l = gira((modelMatrix * vec4(position, 1.)).xyz * iB.w); vSol = mix(iD.x, iD.y, smoothstep(0., 1., l.y / iD.z)); vCol *= iB.rgb; vUv = uv * iC.w + iC.yz; mueve(l, vN); vM = l + iA.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vM, 1.);
+        #endif
       }`,
     fragmentShader: /* glsl */`
-      #ifdef CON_INST
+      #if defined(CON_INST) || defined(PIEZAS)
         varying float vSol;
       #endif
+      ${PIEZAS_F}
       uniform sampler2D uMapa, uLuz; uniform float uTiempo; varying vec2 vUv, vUv1; varying vec3 vCol, vN, vM;
       ${NIEBLA} ${SOMBRA}
       void main() {
         vec3 base = vCol; vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vM);
+        #ifdef PIEZAS
+          if (dot(N, V) < 0.) N = -N;
+        #endif
         #ifdef CON_MAPA
           #ifdef TIPO_MADERA
             base *= mix(.80, 1.08, texture2D(uMapa, vUv * vec2(3.2, .35)).g);
@@ -71,12 +110,15 @@ export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico 
             base *= texture2D(uMapa, vUv).rgb;
           #endif
         #endif
+        #ifdef PIEZAS
+          vec4 gr = grietas(length(cameraPosition - vM)); base = mix(base, gr.rgb, gr.a);
+        #endif
         #ifdef CON_LUZ
           vec3 L = texture2D(uLuz, vUv1).rgb; float sol = smoothstep(.10, .24, L.r); float nl = L.r; float ao = L.g; float reb = L.b;
         #else
           float nl = max(dot(N, uSol), 0.); float sol = smoothstep(.02, .10, nl); float ao = .80 + .20 * N.y; float reb = .22;
         #endif
-        #ifdef CON_INST
+        #if defined(CON_INST) || defined(PIEZAS)
           sol *= vSol;
         #endif
         sol *= sombraDin(vM, .0022);
@@ -96,6 +138,9 @@ export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico 
         #ifdef TIPO_FAROL
           c = vCol * (.90 + .16 * sol);
         #endif
+        #if defined(PIEZAS) && defined(TIPO_VIDRIO)
+          c = mix(c, vec3(.86, .93, .95), gr.a * .75);
+        #endif
         #ifdef TIPO_LEJOS
           vec2 q = vUv / vec2(2.1, 3.1); vec2 f = fract(q); float h = fract(sin(dot(floor(q), vec2(12.9, 78.2))) * 43758.5); float v = step(.25, f.x) * step(f.x, .75) * step(.28, f.y) * step(f.y, .78) * step(abs(N.y), .5);
           c = vCol * mix(vec3(.58, .64, .88), vec3(1.10, 1.02, .90), smoothstep(-.05, .12, dot(N, uSol))); c = mix(c, c * vec3(.62, .74, .88), v * (.5 + .3 * h));
@@ -104,14 +149,15 @@ export function matEscenario({ mapa = null, luz = null, tipo = 'liso', dinamico 
       }`,
   });
 }
-export function matFollaje(mapa, instancia = false) {
+export function matFollaje(mapa, instancia = false, piezas = false) {
   return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, defines: instancia ? { CON_INST: 1 } : {}, uniforms: { ...comunes('uSol', 'uTiempo', 'uOnda', 'uSombraTex', 'uSombraMat', 'uSombraPx'), uMapa: { value: mapa } },
+    side: THREE.DoubleSide, defines: piezas ? { PIEZAS: 1 } : instancia ? { CON_INST: 1 } : {}, uniforms: { ...comunes('uSol', 'uTiempo', 'uOnda', 'uSombraTex', 'uSombraMat', 'uSombraPx'), ...uRoto, uMapa: { value: mapa } },
     vertexShader: /* glsl */`
       attribute vec4 color; uniform float uTiempo; uniform vec4 uOnda; varying vec2 vUv; varying vec4 vCol; varying vec3 vN, vM;
       #ifdef CON_INST
         ${INST_V}
       #endif
+      ${GIRA_PIEZA}
       void main() {
         #ifdef USE_INSTANCING
           mat4 m = modelMatrix * instanceMatrix;
@@ -122,19 +168,22 @@ export function matFollaje(mapa, instancia = false) {
         #ifdef CON_INST
           vSol = solInst(instanceMatrix, w.xyz); vCol.rgb *= aTinte;
         #endif
+        #ifdef PIEZAS
+          vN = normalize(gira(mat3(modelMatrix) * normal)); vec3 q = gira((modelMatrix * vec4(position, 1.)).xyz * iB.w); vSol = mix(iD.x, iD.y, smoothstep(0., 1., q.y / iD.z)); vCol.rgb *= iB.rgb; vUv = uv * iC.w + iC.yz; mueve(q, vN); w.xyz = q + iA.xyz;
+        #endif
         float a = smoothstep(.2, 5., w.y); float f = uTiempo * 1.3 + w.x * .55 + w.z * .4; w.xyz += vec3(sin(f) * .05 + sin(f * 2.7 + w.y * 2.) * .022, sin(f * 1.9 + w.x) * .018, cos(f * .9) * .04) * (.25 + a);
         vec2 d = w.xz - uOnda.xy; float l = length(d); w.xz += d / max(l, .1) * uOnda.w * exp(-pow((l - uOnda.z) / 1.6, 2.)) * (.3 + a) * .55;     // la onda expansiva sacude las copas
         vM = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D uMapa; varying vec2 vUv; varying vec4 vCol; varying vec3 vN, vM; ${NIEBLA} ${SOMBRA}
-      #ifdef CON_INST
+      #if defined(CON_INST) || defined(PIEZAS)
         varying float vSol;
       #endif
       void main() {
         vec4 t = texture2D(uMapa, vUv); if (t.a < .48) discard; vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vM);
         float s = dot(N, uSol) * .55 + .45 + (t.r - .8) * .55; s *= mix(.55, 1., vCol.a);
-        #ifdef CON_INST
+        #if defined(CON_INST) || defined(PIEZAS)
           s *= mix(.55, 1., vSol);
         #endif
         vec3 b = vCol.rgb; vec3 c = b * vec3(.40, .45, .68); c = mix(c, b * vec3(.70, .74, .84), smoothstep(.30, .34, s)); c = mix(c, b * vec3(1.10, 1.06, .92), smoothstep(.50, .55, s)); c = mix(c, b * vec3(1.26, 1.20, .96) + .045, smoothstep(.76, .80, s));

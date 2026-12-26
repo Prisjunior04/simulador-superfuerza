@@ -13,10 +13,10 @@ const CODIGO = { 0: 0, 1: 1, 7: 12, 8: 13, 9: 14 }, ESCALA = { 0: 1, 1: .3, 12: 
 export const LIMITE = 1985;
 export class Mundo {
   constructor(R, terreno, gltf, url, plaza) {
-    const d = this.d = R.mundo; this.url = url; this.terreno = terreno; this.col = new Colision(); this.mod = new Modulos(d.tipos, gltf, url); this.grupo = new THREE.Group(); this.grupo.add(terreno.grupo, this.mod.grupo); this.S = new Map(); this.cola = []; this.version = 0; this.dibujadas = 0; this.zona = ''; this.f = { radio: 640, lod: 1, vista: 1, plaza: 240 }; this.ultima = { v: -1 };
+    const d = this.d = R.mundo; this.url = url; this.terreno = terreno; this.col = new Colision(); this.mod = new Modulos(d.tipos, gltf, url); this.grupo = new THREE.Group(); this.grupo.add(terreno.grupo, this.mod.grupo); this.S = new Map(); this.cola = []; this.version = 0; this.vRoto = 0; this.dibujadas = 0; this.zona = ''; this.f = { radio: 640, lod: 1, vista: 1, plaza: 240 }; this.ultima = { v: -1 };
     this.existe = new Set(d.sectores); this.mSuelo = matMundo({ suelto: true }); this.mMarca = matMarca(); this.mPie = matPie(); this.idPieza = 0;
     // plaza original: sus fachadas ya tienen azotea que se puede pisar
-    this.col.anadir(d.plaza.map(([x, z, hw, hd, y0, y1, g, t, a, b]) => ({ t, x, z, hw, hd, c: Math.cos(g), s: Math.sin(g), y0, y1, a, b, max: y1 + (t === 1 ? a : t === 2 ? b : 0), dueno: 'plaza' })));
+    this.col.anadir(this.plazaCol = d.plaza.map(([x, z, hw, hd, y0, y1, g, t, a, b]) => ({ t, x, z, hw, hd, c: Math.cos(g), s: Math.sin(g), y0, y1, a, b, max: y1 + (t === 1 ? a : t === 2 ? b : 0), dueno: 'plaza' })));
     this.lejos = Object.entries(d.lejos).map(([k, i]) => { const [a, b] = k.split('_').map(Number); return { k, ...this.#piezas(i, a, b, true) }; }); this.sombras = new SombraMundo(this, plaza); this.#siluetaPlaza(d.plaza);
   }
   calidad(p) { this.f = { radio: p.carga, lod: p.lodMundo, vista: p.vista, plaza: p.plaza }; this.ultima.v = -1; this.terreno.calidad(p); this.sombras.calidad(p); }
@@ -27,10 +27,10 @@ export class Mundo {
       const P = this.mod.P[t]; if (!P) { console.error('Módulo desconocido ' + t); continue; }
       for (let q = 0; q < v.length; q += 6) {
         const x = ox + v[q] / 100, y = v[q + 1] / 100, z = oz + v[q + 2] / 100, rot = v[q + 3] / 10 * Math.PI / 180, esc = v[q + 4] / 100, col = v[q + 5], e = Math.abs(esc), k = lejos ? 0 : (Math.floor(x / CELDA) + 64) * 256 + Math.floor(z / CELDA) + 64; let c = C.get(k); if (!c) C.set(k, c = { G: new Map(), x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9 });
-        const r = P.r * e; c.x0 = Math.min(c.x0, x - r); c.x1 = Math.max(c.x1, x + r); c.z0 = Math.min(c.z0, z - r); c.z1 = Math.max(c.z1, z + r); c.y0 = Math.min(c.y0, y + P.cy * e - r); c.y1 = Math.max(c.y1, y + P.cy * e + r); let g = c.G.get(P); if (!g) c.G.set(P, g = []); g.push(x, y, z, rot, (col >> 16) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, esc); if (!lejos) lista.push([P, x, y, z, rot, e]);
+        const r = P.r * e; c.x0 = Math.min(c.x0, x - r); c.x1 = Math.max(c.x1, x + r); c.z0 = Math.min(c.z0, z - r); c.z1 = Math.max(c.z1, z + r); c.y0 = Math.min(c.y0, y + P.cy * e - r); c.y1 = Math.max(c.y1, y + P.cy * e + r); let g = c.G.get(P); if (!g) c.G.set(P, g = []); if (!lejos) lista.push([P, x, y, z, rot, e, g, g.length]); g.push(x, y, z, rot, (col >> 16) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, esc);
       }
     }
-    const celdas = [...C.values()].map(c => { cx0 = Math.min(cx0, c.x0); cx1 = Math.max(cx1, c.x1); cy0 = Math.min(cy0, c.y0); cy1 = Math.max(cy1, c.y1); cz0 = Math.min(cz0, c.z0); cz1 = Math.max(cz1, c.z1); return { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2, z: (c.z0 + c.z1) / 2, r: Math.hypot(c.x1 - c.x0, c.y1 - c.y0, c.z1 - c.z0) / 2, G: [...c.G].map(([P, l]) => ({ P, A: new Float32Array(l) })) }; });
+    const celdas = [...C.values()].map(c => { cx0 = Math.min(cx0, c.x0); cx1 = Math.max(cx1, c.x1); cy0 = Math.min(cy0, c.y0); cy1 = Math.max(cy1, c.y1); cz0 = Math.min(cz0, c.z0); cz1 = Math.max(cz1, c.z1); return { x: (c.x0 + c.x1) / 2, y: (c.y0 + c.y1) / 2, z: (c.z0 + c.z1) / 2, r: Math.hypot(c.x1 - c.x0, c.y1 - c.y0, c.z1 - c.z0) / 2, G: [...c.G].map(([P, l]) => ({ P, A: l.A = new Float32Array(l) })) }; });
     return { celdas, lista, x: (cx0 + cx1) / 2, y: (cy0 + cy1) / 2, z: (cz0 + cz1) / 2, r: Math.hypot(cx1 - cx0, cy1 - cy0, cz1 - cz0) / 2 };
   }
   // ------------------------------------------------------------ carga por sectores
@@ -41,9 +41,9 @@ export class Mundo {
       Object.assign(s, this.#piezas(s.d.i, a, b)); s.estado = 'piezas'; return false;
     }
     if (s.estado === 'piezas') {
-      s.entidades = [];
-      for (const [P, x, y, z, rot, e] of s.lista) { if (!P.m.b.length && !P.m.c.length) continue; const ent = { id: this.idPieza++, tipo: P.k, x, y, z, rot, esc: e, sector: s.k }; s.entidades.push(ent); colocar(P.m, x, y, z, rot, e, s.cols, ent); }
-      const L = s.d.s; for (let i = 0; i < L.length; i += 9) s.cols.push(losa(L[i] / 100, L[i + 1] / 100, L[i + 2] / 100, L[i + 3] / 100, (L[i + 4] - Math.max(60, L[i + 5])) / 100, L[i + 4] / 100)); this.col.anadir(s.cols); s.estado = 'medio'; return false;
+      s.entidades = []; s.matas = [];      // matas = plantas sin choque: también se pueden arrancar
+      for (const [P, x, y, z, rot, e, g, k] of s.lista) { const ent = { id: this.idPieza++, tipo: P.k, x, y, z, rot, esc: e, sector: s.k, radio: P.r * e, alto: y + P.alto * e, A: g.A, k, cols: [] }; if (!P.m.b.length && !P.m.c.length) { if (P.k !== 'alcorque') s.matas.push(ent); continue; } s.entidades.push(ent); const n = s.cols.length; colocar(P.m, x, y, z, rot, e, s.cols, ent); ent.cols = s.cols.slice(n); }
+      const L = s.d.s; for (let i = 0; i < L.length; i += 9) s.cols.push(Object.assign(losa(L[i] / 100, L[i + 1] / 100, L[i + 2] / 100, L[i + 3] / 100, (L[i + 4] - Math.max(60, L[i + 5])) / 100, L[i + 4] / 100), { losa: L[i + 6], tono: L[i + 7] })); this.col.anadir(s.cols); s.estado = 'medio'; return false;
     }
     this.#suelos(s); s.d = s.lista = null; s.estado = 'listo'; this.version++; return true;
   }
@@ -63,8 +63,9 @@ export class Mundo {
       for (const [cx, cz, hw, hd, y0, y1, g] of Pz.m.b) { if (y0 > .4 || y1 < .4 || g) continue; const pt = (sx, sz, k) => { const lx = (cx + sx * (hw + (k ? 0 : an))) * e, lz = (cz + sz * (hd + (k ? 0 : an))) * e; F.push(x + lx * c + lz * q, y + .012, z - lx * q + lz * c); V.push(k, 0); }, b = F.length / 3; for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pt(sx * (1 - .06 / hw), sz * (1 - .06 / hd), 1); pt(sx, sz, 0); } for (let i = 0; i < 4; i++) { const m = b + i * 2, n = b + (i + 1) % 4 * 2; W.push(m, m + 1, n + 1, m, n + 1, n); } if (!ed) { W.push(b, b + 2, b + 4, b, b + 4, b + 6); } }
     } if (W.length) malla(geo(F, W, { uv: new THREE.Float32BufferAttribute(V, 2) }), this.mPie, 5);
   }
-  #soltar(s) { this.S.delete(s.k); this.col.quitar(s.cols); for (const m of s.mallas) { this.grupo.remove(m); m.geometry.dispose(); } const i = this.cola.indexOf(s); if (i >= 0) this.cola.splice(i, 1); this.version++; }
+  #soltar(s) { this.S.delete(s.k); this.col.quitar(s.cols); for (const m of s.mallas) { this.grupo.remove(m); m.geometry.dispose(); } const i = this.cola.indexOf(s); if (i >= 0) this.cola.splice(i, 1); this.version++; this.alSoltar?.(s); }
   #dist(k, x, z) { const [a, b] = k.split('_').map(Number), ox = a * 256 - 2048, oz = b * 256 - 2048; return Math.hypot(Math.max(ox - x, 0, x - ox - 256), Math.max(oz - z, 0, z - oz - 256)); }
+  dist(k, x, z) { return this.#dist(k, x, z); }
   /** p = jugador, v = velocidad: pide antes lo que queda por delante. */
   actualizar(p, v) {
     const R = this.f.radio, ax = p.x + v.x * 5, az = p.z + v.z * 5, quiere = []; const i0 = Math.floor((Math.min(p.x, ax) - R + 2048) / 256), i1 = Math.floor((Math.max(p.x, ax) + R + 2048) / 256), j0 = Math.floor((Math.min(p.z, az) - R + 2048) / 256), j1 = Math.floor((Math.max(p.z, az) + R + 2048) / 256);
@@ -83,6 +84,7 @@ export class Mundo {
       for (const { P, A } of q.G) {
         if (!P.L || dc > P.lejos * fVista) continue; const l0 = P.lod.length > 0 ? (P.lod[0] * fLod) ** 2 : 1e18, l1 = P.lod.length > 1 ? (P.lod[1] * fLod) ** 2 : 1e18, lm = (P.lejos * fVista) ** 2;
         for (let k = 0; k < A.length; k += 8) {
+          if (!A[k + 7]) continue;      // está roto: lo dibuja destruccion.js
           const x = A[k], z = A[k + 2], e = Math.abs(A[k + 7]), y = A[k + 1] + P.cy * e, r = P.r * e; if (!dentro) { let f = false; for (const n of planos) if (n.normal.x * x + n.normal.y * y + n.normal.z * z + n.constant < -r) { f = true; break; } if (f) continue; }
           const dx = x - c.x, dz = z - c.z, h = c.y - A[k + 1], dy = h < 0 ? h : h > P.alto * e ? h - P.alto * e : 0, d = dx * dx + dy * dy + dz * dz; if (d > lm) continue; dibuja(P, A, k, d < l0 ? 0 : d < l1 ? 1 : 2);
         }
@@ -92,8 +94,8 @@ export class Mundo {
   dibujar(cam) {
     // con la cámara casi quieta la selección anterior sigue valiendo: se eligió con un poco de margen alrededor
     const c = cam.position, e = cam.matrixWorld.elements, u = this.ultima, lejosPlaza = Math.hypot(c.x, c.z) > this.f.plaza; this.terreno.actualizar(cam); this.silueta.visible = lejosPlaza;
-    if (u.v === this.version && Math.abs(u.fov - cam.fov) < 1 && u.a === cam.aspect && (c.x - u.x) ** 2 + (c.y - u.y) ** 2 + (c.z - u.z) ** 2 < .25 && e[8] * u.dx + e[9] * u.dy + e[10] * u.dz > .9998) return lejosPlaza;
-    Object.assign(u, { v: this.version, fov: cam.fov, a: cam.aspect, x: c.x, y: c.y, z: c.z, dx: e[8], dy: e[9], dz: e[10] }); PR.copy(cam.projectionMatrix); PR.elements[0] *= .92; PR.elements[5] *= .92; const F = FR.setFromProjectionMatrix(PV.multiplyMatrices(PR, cam.matrixWorldInverse)).planes.slice(0, 5); for (const k in this.mod.P) { const L = this.mod.P[k].L; if (L) for (const l of L) l.n = 0; } let n = 0;
+    const ver = this.version + this.vRoto; if (u.v === ver && Math.abs(u.fov - cam.fov) < 1 && u.a === cam.aspect && (c.x - u.x) ** 2 + (c.y - u.y) ** 2 + (c.z - u.z) ** 2 < .25 && e[8] * u.dx + e[9] * u.dy + e[10] * u.dz > .9998) return lejosPlaza;
+    Object.assign(u, { v: ver, fov: cam.fov, a: cam.aspect, x: c.x, y: c.y, z: c.z, dx: e[8], dy: e[9], dz: e[10] }); PR.copy(cam.projectionMatrix); PR.elements[0] *= .92; PR.elements[5] *= .92; const F = FR.setFromProjectionMatrix(PV.multiplyMatrices(PR, cam.matrixWorldInverse)).planes.slice(0, 5); for (const k in this.mod.P) { const L = this.mod.P[k].L; if (L) for (const l of L) l.n = 0; } let n = 0;
     const poner = (P, A, k, l) => { P.L[Math.min(l, P.n - 1)].poner(A, k); n++; }, ultimo = (P, A, k) => { P.L[P.n - 1].poner(A, k); n++; };
     for (const s of this.S.values()) if (s.celdas && s.estado === 'listo') this.#recorrer(s.celdas, c, F, this.f.lod, this.f.vista, poner);
     for (const s of this.lejos) if (this.S.get(s.k)?.estado !== 'listo') this.#recorrer(s.celdas, c, F, 1, 1.6, ultimo);
@@ -103,7 +105,7 @@ export class Mundo {
   lotesSombra(c, radio, lejana) {
     const usados = new Set(), Q = { x: 0, y: 0, z: 0 }; for (const k in this.mod.P) { const P = this.mod.P[k]; if (P.S) { P.S.n = 0; P.S2.n = 0; } }
     const poner = (P, A, k) => { if (P.alto < (lejana ? 4 : .75) || P.k === 'valla') return; const e = Math.abs(A[k + 7]), r = P.alto * e * 1.1 + P.r * e, dx = A[k] - c.x, dz = A[k + 2] - c.z; if (dx * dx + dz * dz > (radio + r) ** 2) return; const l = lejana ? P.S2 : P.S; l.poner(A, k); usados.add(l); }; Object.assign(Q, c);
-    for (const s of this.S.values()) if (s.estado === 'listo') this.#recorrer(s.celdas, Q, null, 1, 1e3, poner); if (lejana) for (const s of this.lejos) if (this.S.get(s.k)?.estado !== 'listo') this.#recorrer(s.celdas, Q, null, 1, 1e3, poner); return [...usados];
+    for (const s of this.S.values()) if (s.estado === 'listo') this.#recorrer(s.celdas, Q, null, 1, 1e3, poner); if (lejana) for (const s of this.lejos) if (this.S.get(s.k)?.estado !== 'listo') this.#recorrer(s.celdas, Q, null, 1, 1e3, poner); return [...usados, ...this.rotos?.lotes() ?? []];
   }
   #siluetaPlaza(cajas) {
     const P = [], N = [], C = [], T = [], I = [], tono = [[250, 236, 212], [238, 206, 178], [214, 226, 236], [246, 224, 190]]; cajas.forEach(([x, z, w, d, y0, y1, g, t, a, b], n) => {
@@ -115,7 +117,7 @@ export class Mundo {
   }
   // ------------------------------------------------------------ consultas
   nombreZona(x, z) { return this.d.zonas.find(([, a, b, c, d]) => x >= a && x < c && z >= b && z < d)?.[0] ?? ''; }
-  /** Piezas (edificios, árboles, coches…) alrededor de un punto. Pensado para la futura destrucción. */
+  /** Piezas (edificios, árboles, coches…) alrededor de un punto. Las usa destruccion.js. */
   entidades(x, z, r) { const l = []; for (const s of this.S.values()) if (s.entidades && this.#dist(s.k, x, z) <= r) for (const e of s.entidades) if ((e.x - x) ** 2 + (e.z - z) ** 2 <= r * r) l.push(e); return l; }
   enSol(x, y, z) { const s = U.uSol.value; for (let i = 1, t = 1.2; i < 34; i++, t += .8 + i * .16) if (this.col.ocupado(x + s.x * t, y + 1 + s.y * t, z + s.z * t)) return 0; return 1; }
 }

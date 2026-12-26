@@ -14,14 +14,14 @@ export class Escena {
     this.#obstaculos(R.datos); this.sol = R.mapaSol; U.uSol.value.fromArray(R.datos.sol).normalize(); const T = R.tex;
     const tipo = { vidrio: 'vidrio', farol: 'farol', madera: 'madera' }, mapas = { adoquin: T.adoquin, acera: T.acera, asfalto: T.asfalto, ladrillo: T.ladrillo, revoque: T.revoque, mosaico: T.mosaico, letreros: T.letreros, teja: T.teja, madera: T.revoque };
     this.inst = new Instancias(R.plaza.scene, R.datos, T); this.scene.add(this.inst.grupo);
-    R.plaza.scene.updateMatrixWorld(true); const mallas = []; R.plaza.scene.traverse(o => o.isMesh && mallas.push(o)); const cache = {};
+    R.plaza.scene.updateMatrixWorld(true); const mallas = []; R.plaza.scene.traverse(o => o.isMesh && mallas.push(o)); const cache = {}, enteros = [];
     for (const o of mallas) {
       const n = o.material.name; let raiz = o; while (raiz.parent && raiz.parent !== R.plaza.scene) raiz = raiz.parent; const grupo = raiz.name;
       const luz = grupo === 'suelo' ? T.luz_suelo : grupo === 'edificios' ? T.luz_edificios : null, k = n + '|' + (luz ? grupo : '');
       o.material = cache[k] ??= n === 'hojas' ? matFollaje(T.hojas) : matEscenario({ mapa: mapas[n] ?? null, luz, tipo: tipo[n] ?? 'liso' });
-      if (n === 'hojas') { this.#barajar(o.geometry); this.hojas = sectores(o, 6); } else if (grupo === 'edificios') sectores(o); else o.matrixAutoUpdate = false;
+      if (n === 'hojas') { this.#barajar(o.geometry); this.hojas = sectores(o, 6); this.hojasPlaza = [...this.hojas]; } else if (grupo === 'edificios') { enteros.push(o); (this.edificios ??= []).push(o, ...sectores(o)); } else o.matrixAutoUpdate = false;
     }
-    this.scene.add(R.plaza.scene); this.plaza = R.plaza.scene; this.fachadas = []; for (const o of mallas) { let r = o; while (r.parent && r.parent !== R.plaza.scene) r = r.parent; if (r.name === 'edificios') this.fachadas.push({ geometry: o.geometry, matrixWorld: o.matrixWorld.clone(), material: matProfundidad }); } for (const m of this.inst.follaje) this.#barajar(m.geometry); this.hojas.push(...this.inst.follaje); for (const m of this.hojas) m.userData.total = m.geometry.index.count;
+    this.scene.add(R.plaza.scene); this.plaza = R.plaza.scene; this.fachadas = enteros.map(o => ({ geometry: o.geometry, matrixWorld: o.matrixWorld.clone(), material: matProfundidad })); for (const m of this.inst.follaje) this.#barajar(m.geometry); this.hojas.push(...this.inst.follaje); for (const m of this.hojas) m.userData.total = m.geometry.index.count;
     const cielo = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), matCielo(T.cielo)); cielo.frustumCulled = false; cielo.renderOrder = 5; this.scene.add(cielo);
     // sombra dinámica propia: solo la proyectan el héroe y los objetos, sigue al jugador
     this.camS = new THREE.OrthographicCamera(-4.2, 4.2, 4.2, -4.2, .5, 34); this.camS.layers.set(CAPA_SOMBRA); this.centroS = new THREE.Vector3();
@@ -35,11 +35,12 @@ export class Escena {
     this.rt = new THREE.WebGLRenderTarget(n, n, { depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); U.uSombraTex.value = d; U.uSombraPx.value = 1 / n;
     for (const m of this.hojas) m.geometry.setDrawRange(0, Math.floor(m.userData.total * p.follaje / 6) * 6); this.lod = p.lod;
   }
-  sombra(renderer, foco) {
+  sombra(renderer, foco, escombros = null) {
     // se ancla a texeles enteros para que el borde de la sombra no tiemble al andar
     const c = this.camS, s = U.uSol.value; c.position.copy(foco).addScaledVector(s, 16); c.lookAt(foco); c.updateMatrixWorld(); const t = 8.4 / this.rt.width, m = c.matrixWorld.elements, x = c.position.dot(V.set(m[0], m[1], m[2])), y = c.position.dot(W.set(m[4], m[5], m[6]));
     c.position.addScaledVector(V, Math.round(x / t) * t - x).addScaledVector(W, Math.round(y / t) * t - y); c.updateMatrixWorld(); U.uSombraMat.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
-    const sc = this.scene; sc.overrideMaterial = matProfundidad; renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(sc, c); renderer.setRenderTarget(null); sc.overrideMaterial = null;
+    const sc = this.scene; sc.overrideMaterial = matProfundidad; renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(sc, c); sc.overrideMaterial = null;
+    if (escombros) { const a = renderer.autoClear; renderer.autoClear = false; renderer.render(escombros, c); renderer.autoClear = a; } renderer.setRenderTarget(null);      // los trozos en el aire también dan sombra junto al héroe
   }
   enSol(x, z, y = this.ref) {       // 0 = a la sombra de un edificio, 1 = a pleno sol
     if (this.mundo && (Math.abs(x) > 26.5 || Math.abs(z) > 26.5 || y > 3)) return this.mundo.enSol(x, y, z);
@@ -48,9 +49,14 @@ export class Escena {
   }
   /** Suelo bajo (x, z) para algo que está a la altura y: terreno, aceras, azoteas, rampas y puentes. */
   altura(x, z, y = this.ref) {
+    let h = this.base(x, z);
+    const s = this.mundo.col.apoyo(x, z, y); if (s > h) { h = s; this.origen = this.mundo.col.toca; } return h;
+  }
+  /** Suelo sin contar lo construido encima: terreno, o el pavimento de la plaza. */
+  base(x, z) {
     let h = this.mundo.terreno.altura(x, z); this.origen = 0;
     if (x > -58 && x < 58 && z > -62 && z < 24.3) { h = this.datos.suelo; this.origen = 1; for (const [a, b, c, d] of this.datos.calzadas) if (x > a && x < c && z > b && z < d) { h = 0; this.origen = 2; break; } }
-    const s = this.mundo.col.apoyo(x, z, y); if (s > h) { h = s; this.origen = this.mundo.col.toca; } return h;
+    return h;
   }
   /** Inclinación del suelo: normal en el punto. */
   normal(x, z, n, e = .35) { const y = this.ref, a = this.altura(x - e, z, y), b = this.altura(x + e, z, y), c = this.altura(x, z - e, y), d = this.altura(x, z + e, y); return n.set(Math.abs(a - b) > 1 ? 0 : a - b, 2 * e, Math.abs(c - d) > 1 ? 0 : c - d).normalize(); }

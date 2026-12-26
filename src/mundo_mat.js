@@ -1,7 +1,7 @@
 // Materiales del mundo abierto. Un único material para todos los módulos: qué textura toca y cómo se pinta
 // (cristal, ventanas lejanas, muro cortina…) lo dice el alfa del color de vértice, así no hay cambios de estado.
 import * as THREE from 'three';
-import { U, NIEBLA, SOMBRA, comunes } from './materiales.js';
+import { U, NIEBLA, SOMBRA, comunes, PIEZAS_V, PIEZAS_F, uRoto } from './materiales.js';
 
 /** Sombra fija del mundo: mapa fino alrededor del jugador y otro amplio para lo lejano. */
 export const SOMBRA_MUNDO = /* glsl */`
@@ -15,26 +15,36 @@ export const SOMBRA_MUNDO = /* glsl */`
 const TODAS = ['uSol', 'uTiempo', 'uOnda', 'uSombraTex', 'uSombraMat', 'uSombraPx', 'uMunTex1', 'uMunTex2', 'uMunMat1', 'uMunMat2'];
 export const uMundo = { uCapas: { value: null }, uHojas: { value: null } };
 // instancia: iA = x, y, z, giro; iB = tinte, escala (negativa = el tinte es la pintura de la pieza)
-const COLOCA = /* glsl */`attribute vec4 iA, iB; vec3 gira(vec3 v) { float s = sin(iA.w), c = cos(iA.w); return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); }`;
+const COLOCA = /* glsl */`attribute vec4 iA, iB; vec3 gira(vec3 v) { float s = sin(iA.w), c = cos(iA.w); return vec3(c * v.x + s * v.z, v.y, -s * v.x + c * v.z); } ${PIEZAS_V}`;
 
-export function matMundo({ suelto = false } = {}) {
+export function matMundo({ suelto = false, piezas = false } = {}) {
   return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, defines: suelto ? { SUELTO: 1 } : {}, uniforms: { ...comunes(...TODAS), ...uMundo },
+    side: THREE.DoubleSide, defines: suelto ? { SUELTO: 1 } : piezas ? { PIEZAS: 1 } : {}, uniforms: { ...comunes(...TODAS), ...uMundo, ...uRoto },
     vertexShader: /* glsl */`attribute vec4 color; varying vec2 vUv; varying vec3 vCol, vN, vM; flat varying float vT; ${suelto ? '' : COLOCA}
       void main() { vUv = uv; vT = floor(color.a * 16.); vCol = color.rgb;
         #ifdef SUELTO
           vM = position; vN = normal;
         #else
-          vN = normalize(gira(mat3(modelMatrix) * normal)); vM = gira((modelMatrix * vec4(position, 1.)).xyz * abs(iB.w)) + iA.xyz;
+          vN = normalize(gira(mat3(modelMatrix) * normal)); vec3 l = gira((modelMatrix * vec4(position, 1.)).xyz * abs(iB.w));
+          #ifdef PIEZAS
+            vUv = uv * iC.w + iC.yz; mueve(l, vN);
+          #endif
+          vM = l + iA.xyz;
           if (iB.w < 0. ? (vT < .5 || vT == 9.) : (vT == 1. || vT == 2. || vT == 11.)) vCol *= iB.rgb;
+          #ifdef PIEZAS
+            if (vT >= 12.) vCol *= iB.rgb;
+          #endif
         #endif
         gl_Position = projectionMatrix * viewMatrix * vec4(vM, 1.); }`,
     fragmentShader: /* glsl */`precision highp sampler2DArray; uniform sampler2DArray uCapas; varying vec2 vUv; varying vec3 vCol, vN, vM; flat varying float vT; ${NIEBLA} ${SOMBRA} ${SOMBRA_MUNDO}
-      float az(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      ${PIEZAS_F} float az(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         vec3 base = vCol, N = normalize(vN), aCam = cameraPosition - vM; float d = length(aCam); vec3 V = aCam / d; if (dot(N, V) < 0. && abs(N.y) < .98) N = -N; int t = int(vT + .5);
         float capa = t == 1 || t == 4 ? 1. : t == 2 ? 2. : t == 3 ? 3. : t == 5 ? 4. : t == 6 ? 5. : t == 9 ? 6. : t == 12 ? 7. : t == 13 ? 8. : t == 14 ? 9. : 0.;
         vec3 tx = texture(uCapas, vec3(t == 4 ? vUv * vec2(3.2, .35) : vUv, capa)).rgb; if (t == 4) base *= mix(.80, 1.08, tx.g); else if (capa > 0.) base *= tx; else if (t == 11) base *= vec3(.90, .87, .85);
+        #ifdef PIEZAS
+          vec4 gr = grietas(d); if (t != 7 && t != 10) base = mix(base, gr.rgb, gr.a);
+        #endif
         float nl = max(dot(N, uSol), 0.), sol = smoothstep(.02, .10, nl); if (sol > 0.) sol *= sombraMundo(vM, N) * sombraDin(vM, .0022); float ao = .80 + .20 * N.y;
         vec3 amb = mix(vec3(.36, .37, .56), vec3(.60, .65, .86), smoothstep(.05, .95, ao)); vec3 c = base * (amb + vec3(.60, .46, .19) * sol * (.86 + .22 * smoothstep(.35, .95, nl)) + vec3(.42, .30, .20) * .22 * (1. - .5 * sol)); c = mix(c, c * c * 1.12, .16 * (1. - sol));
         if (t == 7 || t == 10) {
@@ -50,6 +60,9 @@ export function matMundo({ suelto = false } = {}) {
           vec2 f = fract(vUv), w = max(fwidth(vUv), vec2(.002)); float h = az(floor(vUv)); vec2 k = smoothstep(vec2(.22, .25) - w, vec2(.22, .25) + w, f) * (1. - smoothstep(vec2(.78, .80) - w, vec2(.78, .80) + w, f)); float v = mix(k.x * k.y, .31, smoothstep(.35, .9, max(w.x, w.y))) * step(abs(N.y), .5);
           c = mix(c, mix(vec3(.20, .28, .38), vec3(.50, .68, .80), .25 + .5 * h) * mix(.8, 1.12, sol), v * .82);
         }
+        #ifdef PIEZAS
+          if (t == 7 || t == 10) c = mix(c, vec3(.86, .93, .95), gr.a * .75);      // el cristal se astilla en blanco
+        #endif
         #ifdef SUELTO
           if (t == 13 || t == 12) c *= .97 + .05 * step(.5, az(floor(vM.xz * .25)));
         #endif
@@ -57,11 +70,15 @@ export function matMundo({ suelto = false } = {}) {
       }`,
   });
 }
-export function matHojas() {
+export function matHojas({ piezas = false } = {}) {
   return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, uniforms: { ...comunes(...TODAS), ...uMundo },
+    side: THREE.DoubleSide, defines: piezas ? { PIEZAS: 1 } : {}, uniforms: { ...comunes(...TODAS), ...uMundo, ...uRoto },
     vertexShader: /* glsl */`attribute vec4 color; uniform float uTiempo; uniform vec4 uOnda; varying vec2 vUv; varying vec4 vCol; varying vec3 vN, vM; ${COLOCA}
-      void main() { vUv = uv; vCol = color; vCol.rgb *= iB.rgb; vN = normalize(gira(mat3(modelMatrix) * normal)); vec3 l = (modelMatrix * vec4(position, 1.)).xyz * abs(iB.w); vec3 w = gira(l) + iA.xyz;
+      void main() { vUv = uv; vCol = color; vCol.rgb *= iB.rgb; vN = normalize(gira(mat3(modelMatrix) * normal)); vec3 l = (modelMatrix * vec4(position, 1.)).xyz * abs(iB.w); vec3 w = gira(l);
+        #ifdef PIEZAS
+          vUv = uv * iC.w + iC.yz; mueve(w, vN); l.y = max(0., w.y);
+        #endif
+        w += iA.xyz;
         float a = smoothstep(.2, 5., l.y), f = uTiempo * 1.3 + w.x * .55 + w.z * .4; w += vec3(sin(f) * .05 + sin(f * 2.7 + w.y * 2.) * .022, sin(f * 1.9 + w.x) * .018, cos(f * .9) * .04) * (.25 + a); vec2 d = w.xz - uOnda.xy; float q = length(d); w.xz += d / max(q, .1) * uOnda.w * exp(-pow((q - uOnda.z) / 1.6, 2.)) * (.3 + a) * .55;
         vM = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
     fragmentShader: /* glsl */`uniform sampler2D uHojas; varying vec2 vUv; varying vec4 vCol; varying vec3 vN, vM; ${NIEBLA} ${SOMBRA} ${SOMBRA_MUNDO}
@@ -71,7 +88,11 @@ export function matHojas() {
   });
 }
 /** Solo profundidad, para dibujar los mapas de sombra del mundo. */
-export const matSombraMod = hojas => new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, uniforms: { ...uMundo }, vertexShader: `${COLOCA} varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(gira((modelMatrix * vec4(position, 1.)).xyz * abs(iB.w)) + iA.xyz, 1.); }`, fragmentShader: hojas ? 'uniform sampler2D uHojas; varying vec2 vUv; void main() { if (texture2D(uHojas, vUv).a < .4) discard; gl_FragColor = vec4(1.); }' : 'void main() { gl_FragColor = vec4(1.); }' });
+export const matSombraMod = (hojas, piezas = 0) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, defines: piezas ? { PIEZAS: 1 } : {}, uniforms: { ...uMundo, ...uRoto }, vertexShader: `${COLOCA} varying vec2 vUv; void main() { vUv = uv; vec3 l = gira((modelMatrix * vec4(position, 1.)).xyz * abs(iB.w));
+  #ifdef PIEZAS
+    vec3 n = vec3(0.); vUv = uv * iC.w + iC.yz; float e = mueve(l, n); if (${piezas === 2 ? 'e >= 0.' : 'e < 0.'}) { gl_Position = vec4(2., 2., 2., 1.); return; }      // la sombra fija ignora lo que se está moviendo; la dinámica solo dibuja eso
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * vec4(l + iA.xyz, 1.); }`, fragmentShader: hojas ? 'uniform sampler2D uHojas; varying vec2 vUv; void main() { if (texture2D(uHojas, vUv).a < .4) discard; gl_FragColor = vec4(1.); }' : 'void main() { gl_FragColor = vec4(1.); }' });
 export const matMarca = () => new THREE.ShaderMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8, uniforms: { ...comunes(...TODAS), ...uMundo }, vertexShader: `varying vec3 vM; void main() { vM = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`,
   fragmentShader: /* glsl */`precision highp sampler2DArray; uniform sampler2DArray uCapas; varying vec3 vM; ${NIEBLA} ${SOMBRA} ${SOMBRA_MUNDO} void main() { float g = texture(uCapas, vec3(vM.xz * .23, 1.)).g; float s = sombraMundo(vM, vec3(0., 1., 0.)) * sombraDin(vM, .0022); vec3 c = vec3(.90, .89, .85) * mix(.86, 1.04, g) * mix(vec3(.62, .67, .88), vec3(1.10, 1.04, .98), s); gl_FragColor = vec4(niebla(c, vM), 1.); }` });
 /** Sombra de contacto al pie de edificios y muebles: los asienta en la acera. */

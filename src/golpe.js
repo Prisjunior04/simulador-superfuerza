@@ -22,7 +22,7 @@ export class Golpe {
     if (t >= G.salida && a < G.impacto) { const k = Math.min(1, (t - G.salida) / (G.impacto - G.salida)), e = 1 - (1 - k) ** 2; p.addScaledVector(D, (e - this.hecho) * this.avance); escena.chocar(p, .38); this.hecho = e; }
     if (t > G.salida && t < G.impacto + .13) fx.estela(h.puno(P, G.mano), camara.c);
     if (cruza(G.impacto)) {
-      h.puno(P, G.mano); DA.copy(D).setY(G.alza).normalize(); P.addScaledVector(D, .12); const n = objetos.impacto(P, D, this.obj), lleno = !!this.obj; fx.impacto(P, DA, escena.altura(p.x, p.z), lleno, camara.c); camara.impacto(D, lleno ? 1.1 : .85); sonido.impacto(lleno); this.pausa = lleno ? .10 : .065; try { navigator.vibrate?.(lleno ? [18, 30, 45] : 30); } catch { /* no disponible */ }
+      h.puno(P, G.mano); DA.copy(D).setY(G.alza).normalize(); P.addScaledVector(D, .12); objetos.impacto(P, D, this.obj); const y = escena.altura(p.x, p.z), r = this.j.destruccion.golpe(P, D, DA), lleno = !!this.obj || !!r; if (r) P.copy(r.p); fx.impacto(P, DA, y, lleno, camara.c, !h.mov.fuerza || !r); camara.impacto(D, r ? Math.min(1.25, .9 + r.E * .045) : lleno ? 1.1 : .85); sonido.impacto(lleno); this.pausa = lleno ? .10 : .065; try { navigator.vibrate?.(lleno ? [18, 30, 45] : 30); } catch { /* no disponible */ }
     }
     this.previo = t;
   }

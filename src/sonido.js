@@ -8,5 +8,13 @@ export class Sonido {
   carga() { if (!this.x) return; const t = this.x.currentTime; this.#ruido(t, .34, 'bandpass', 220, 900, .16, 2.5); this.#tono(t, .34, 55, 95, .22); }
   silbido() { if (!this.x) return; this.#ruido(this.x.currentTime, .16, 'bandpass', 2600, 500, .5, 1.2); }
   impacto(lleno) { if (!this.x) return; const t = this.x.currentTime; this.#ruido(t, .06, 'highpass', 1800, 900, .55); this.#tono(t, .62, 130, 30, 1.0); this.#tono(t, .16, 260, 70, .5, 'triangle'); this.#ruido(t + .01, .9, 'lowpass', 1500, 90, lleno ? .75 : .5); if (lleno) for (let i = 0; i < 6; i++) this.#ruido(t + .16 + Math.random() * .6, .07, 'bandpass', 900 + Math.random() * 1400, 500, .16, 3); }
+  /** Algo se rompe: piedra grave y seca, madera que cruje, metal que resuena, hojas. f = 0..1 */
+  rotura(mat, f) {
+    if (!this.x || f < .03) return; const t = this.x.currentTime; if (mat === 'madera') { for (let i = 0; i < 4; i++) this.#ruido(t + i * .035 * Math.random(), .06, 'bandpass', 1400 + Math.random() * 1500, 500, .34 * f, 4); this.#tono(t, .14, 210, 80, .3 * f, 'triangle'); }
+    else if (mat === 'metal') { const b = 260 + Math.random() * 260; this.#tono(t, .5, b, b * .97, .13 * f, 'triangle'); this.#tono(t, .32, b * 2.76, b * 2.7, .07 * f); this.#ruido(t, .05, 'highpass', 2600, 1500, .3 * f); }
+    else if (mat === 'hoja') this.#ruido(t, .25, 'highpass', 3600, 1800, .14 * f); else { this.#ruido(t, .28, 'lowpass', 1100, 110, .6 * f); for (let i = 0; i < 3; i++) this.#ruido(t + .03 + Math.random() * .22, .06, 'bandpass', 700 + Math.random() * 1100, 380, .2 * f, 3); }
+  }
+  derrumbe(f) { if (!this.x) return; const t = this.x.currentTime; this.#ruido(t + .1, 1.6, 'lowpass', 520, 60, .85 * f); this.#tono(t + .1, 1.1, 62, 26, .6 * f); for (let i = 0; i < 7; i++) this.#ruido(t + .2 + Math.random() * 1.1, .10, 'bandpass', 400 + Math.random() * 900, 260, .22 * f, 2.5); }
+  rehacer(f) { if (!this.x || f < .03) return; const t = this.x.currentTime; this.#ruido(t, .95, 'bandpass', 240, 1300, .22 * f, 1.6); this.#ruido(t + .95, .10, 'lowpass', 700, 130, .4 * f); }
   paso(f) { if (!this.x) return; this.#ruido(this.x.currentTime, .07, 'lowpass', 520, 160, .10 * f); }
 }
